@@ -79,6 +79,23 @@ rm -f "$DEST_APP/Contents/Resources/bin/cmux-cua"
 # to upstream's team. Activation is refused in privacy mode (SystemExtensionActivator).
 rm -rf "$DEST_APP/Contents/Library/SystemExtensions"
 rmdir "$DEST_APP/Contents/Library" 2>/dev/null || true
+# Panecho: anything left under Contents/Library is a helper app, login item or
+# extension upstream added that runs outside the in-process privacy guards.
+# Stop here (every build path stages through this script) until it is reviewed.
+if [[ -e "$DEST_APP/Contents/Library" ]]; then
+  echo "error: unreviewed bundled helpers in $DEST_APP/Contents/Library: $(ls -A "$DEST_APP/Contents/Library")" >&2
+  exit 1
+fi
+# Panecho: cloud-only CLIs that upstream's reload/release flows add after
+# xcodebuild (install-cmux-tui-client.sh, install-coderouter-client.sh). The
+# plain Release build staged here does not contain them; strip them anyway so a
+# bundle from those flows cannot ship them. cmux-tui talks to the hosted Cloud
+# and downloads its SSH payloads from files.cmux.com; coderouter talks to
+# coderouter.dev. Both run as their own processes, outside the egress guard.
+rm -f "$DEST_APP/Contents/Resources/bin/cmux-tui" \
+  "$DEST_APP/Contents/Resources/bin/coderouter" \
+  "$DEST_APP/Contents/Resources/coderouter-cli.json"
+rm -rf "$DEST_APP/Contents/Resources/bin/cmux-tui-ssh"
 
 # Panecho: ship the react-grab inspector script offline so the in-app browser's
 # React Grab works with no CDN fetch (privacy mode loads it from the app bundle).

@@ -3,23 +3,13 @@
 <plist version="1.0">
 <dict>
 	<!--
-	  Panecho Developer ID (non-App-Store) entitlements.
-
-	  Verified empirically (errno 153 / "Launchd job spawn failed"): a
-	  Developer-ID-signed app must NOT carry restricted entitlements that
-	  require a provisioning profile, or amfi kills it at spawn. Dropped vs
-	  cmux.release.entitlements:
-	    - com.apple.application-identifier        (profile-bound)
-	    - com.apple.developer.team-identifier     (profile-bound)
-	    - com.apple.developer.web-browser.public-key-credential
-	          (RESTRICTED capability; needs a managed provisioning profile.
-	           Under Developer ID with no profile the app fails to launch.
-	           In-app-browser passkeys are therefore unavailable until
-	           io.panecho.app is registered for this capability under team
-	           YQ5FZQ855D and a managed profile is embedded.)
-
-	  Sign with scripts/sign-panecho-bundle.sh (NOT sign-cmux-bundle.sh,
-	  which hard-requires the web-browser entitlement).
+	  Panecho app entitlements. Releases are ad-hoc signed (no Team ID, no
+	  notarization) by scripts/adhoc-sign-panecho-bundle.sh. Keep only
+	  unrestricted keys: a key that needs a Team ID or a provisioning profile
+	  (com.apple.application-identifier, com.apple.developer.*,
+	  keychain-access-groups) makes AMFI kill the app at launch.
+	  disable-library-validation is required because the hardened runtime
+	  otherwise refuses to load the bundle's ad-hoc frameworks.
 	-->
 	<key>com.apple.security.cs.allow-jit</key>
 	<true/>

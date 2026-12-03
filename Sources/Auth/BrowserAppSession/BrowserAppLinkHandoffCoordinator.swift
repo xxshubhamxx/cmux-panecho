@@ -63,7 +63,9 @@ final class BrowserAppLinkHandoffCoordinator {
                 )
                 guard !Task.isCancelled, isCurrent() else { return }
             }
+            // Panecho: never start remote sign-in in privacy mode; fall through to recovery.
             if outcome.recoveryAction == .beginSignIn,
+               !PrivacyMode.isEnabled,
                !replayedAfterSignIn {
                 replayedAfterSignIn = true
                 let signedIn = await auth.browserSignIn.beginSignIn().value

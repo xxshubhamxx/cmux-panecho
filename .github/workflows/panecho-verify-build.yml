@@ -27,22 +27,7 @@ jobs:
           submodules: recursive
 
       - name: Select Xcode
-        run: |
-          set -euo pipefail
-          if [ -d "/Applications/Xcode.app/Contents/Developer" ]; then
-            XCODE_DIR="/Applications/Xcode.app/Contents/Developer"
-          else
-            XCODE_APP="$(ls -d /Applications/Xcode*.app 2>/dev/null | head -n 1 || true)"
-            if [ -z "$XCODE_APP" ]; then
-              echo "No Xcode.app found under /Applications" >&2
-              exit 1
-            fi
-            XCODE_DIR="$XCODE_APP/Contents/Developer"
-          fi
-          echo "DEVELOPER_DIR=$XCODE_DIR" >> "$GITHUB_ENV"
-          export DEVELOPER_DIR="$XCODE_DIR"
-          xcodebuild -version
-          xcrun --sdk macosx --show-sdk-path
+        run: ./scripts/select-ci-xcode.sh
 
       - name: Install Zig
         run: ./scripts/install-zig-ci.sh
@@ -119,7 +104,7 @@ jobs:
           test -d "$APP_PATH"
           test -x "$APP_PATH/Contents/MacOS/cmux"
           test -x "$APP_PATH/Contents/Resources/bin/cmux"
-          ! /usr/bin/find "$APP_PATH" \( -iname '*Sentry*' -o -iname '*PostHog*' \) -print -quit | grep -q .
+          if /usr/bin/find "$APP_PATH" \( -iname '*Sentry*' -o -iname '*PostHog*' \) -print | grep .; then echo "::error::telemetry SDK files in bundle" >&2; exit 1; fi
           # A filename scan alone is not sufficient: an SPM product (e.g. the
           # CmuxSentryReporting -> sentry-cocoa chain upstream added) links
           # STATICALLY, producing no *Sentry* file while still shipping the SDK
@@ -133,10 +118,10 @@ jobs:
           while IFS= read -r -d '' BIN; do
             file "$BIN" | grep -q "Mach-O" || continue
             SCANNED=$((SCANNED + 1))
-            if nm -a "$BIN" 2>/dev/null | grep -qiE '(_OBJC_CLASS_\$_Sentry|SentrySDK|PostHogSDK)'; then
+            if nm -a "$BIN" 2>/dev/null | grep -iE '(_OBJC_CLASS_\$_Sentry|SentrySDK|PostHogSDK)' >/dev/null; then
               echo "::error::telemetry SDK symbols linked into ${BIN#"$APP_PATH/"}" >&2; exit 1
             fi
-            if strings - "$BIN" 2>/dev/null | grep -qiE 'ingest\.[a-z]*\.?sentry\.io|sentry_dsn|[a-z]+\.i\.posthog\.com|app\.posthog\.com'; then
+            if strings - "$BIN" 2>/dev/null | grep -iE 'ingest\.[a-z]*\.?sentry\.io|sentry_dsn|[a-z]+\.i\.posthog\.com|app\.posthog\.com' >/dev/null; then
               echo "::error::telemetry ingest endpoint embedded in ${BIN#"$APP_PATH/"}" >&2; exit 1
             fi
           done < <(find "$APP_PATH" -type f -perm +111 -print0)
@@ -152,6 +137,19 @@ jobs:
             echo "::error::Cloud tunnel system extension is still bundled" >&2; exit 1
           fi
           echo "Cloud tunnel system extension is absent"
+          # Upstream ships helper apps, login items and system extensions under
+          # Contents/Library; none of them is in a privacy build. A new one
+          # landing there must be reviewed and stripped, not shipped unnoticed.
+          if [ -e "$APP_PATH/Contents/Library" ]; then
+            echo "::error::Contents/Library is still bundled: $(ls "$APP_PATH/Contents/Library")" >&2; exit 1
+          fi
+          # Cloud-only CLIs (own processes, outside the egress guard).
+          for CLOUD_CLI in bin/cmux-tui bin/cmux-tui-ssh bin/coderouter coderouter-cli.json; do
+            if [ -e "$APP_PATH/Contents/Resources/$CLOUD_CLI" ]; then
+              echo "::error::cloud-only $CLOUD_CLI is still bundled" >&2; exit 1
+            fi
+          done
+          echo "Contents/Library and cloud-only CLIs are absent"
           # react-grab script must be bundled offline with the pinned hash
           RG="$APP_PATH/Contents/Resources/react-grab-0.1.29.global.js"
           test -f "$RG"
@@ -159,15 +157,45 @@ jobs:
           [ "$(shasum -a 256 "$RG" | awk '{print $1}')" = "4a1e71090e8ad8bb6049de80ccccdc0f5bb147b9f8fb88886d871612ac7ca04b" ]
           echo "react-grab bundled OK"
 
-      - name: Package Panecho zip
+      # Must run after staging: staging edits Info.plist and deletes files.
+      - name: Ad-hoc sign Panecho.app
+        run: ./scripts/adhoc-sign-panecho-bundle.sh build-panecho/Build/Products/Release/Panecho.app panecho.release.entitlements
+
+      - name: Package zip + dmg
         run: |
           set -euo pipefail
           APP_PATH="build-panecho/Build/Products/Release/Panecho.app"
           ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" panecho-macos.zip
+          DMG_STAGE="$(mktemp -d)"
+          ditto "$APP_PATH" "$DMG_STAGE/Panecho.app"
+          ln -s /Applications "$DMG_STAGE/Applications"
+          for i in 1 2 3; do hdiutil create -volname Panecho -srcfolder "$DMG_STAGE" -ov -format UDZO Panecho.dmg && break; sleep 10; done
+          test -f Panecho.dmg
+          shasum -a 256 panecho-macos.zip > panecho-macos.zip.sha256
+          shasum -a 256 Panecho.dmg > Panecho.dmg.sha256
+          cat panecho-macos.zip.sha256 Panecho.dmg.sha256
+
+      # Check what users download: the signature must survive zip and dmg packaging.
+      - name: Verify packaged artifacts
+        run: |
+          set -euo pipefail
+          shasum -a 256 -c panecho-macos.zip.sha256
+          shasum -a 256 -c Panecho.dmg.sha256
+          ZIP_OUT="$(mktemp -d)"
+          ditto -x -k panecho-macos.zip "$ZIP_OUT"
+          ./scripts/adhoc-sign-panecho-bundle.sh --verify "$ZIP_OUT/Panecho.app"
+          MNT="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$MNT" Panecho.dmg
+          trap 'hdiutil detach "$MNT" || true' EXIT
+          ./scripts/adhoc-sign-panecho-bundle.sh --verify "$MNT/Panecho.app"
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: panecho-verify-${{ github.sha }}
-          path: panecho-macos.zip
+          path: |
+            panecho-macos.zip
+            panecho-macos.zip.sha256
+            Panecho.dmg
+            Panecho.dmg.sha256
           if-no-files-found: error

@@ -37,7 +37,9 @@ enum DevicesFeature {
         cloudEnabled: Bool? = nil
     ) -> Bool {
         let policy = policy ?? ManagedDevicePolicy(defaults: defaults)
-        return !policy.isEnforced(.disableCloud)
+        // Panecho: account device discovery rides on Cloud, which privacy mode hides.
+        return !PrivacyMode.isEnabled
+            && !policy.isEnforced(.disableCloud)
             && (cloudEnabled ?? CloudMachinesFeature.isEnabled(defaults: defaults, policy: policy))
     }
 

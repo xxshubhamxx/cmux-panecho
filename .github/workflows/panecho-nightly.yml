@@ -15,10 +15,11 @@ concurrency:
 
 jobs:
   build-panecho:
-    runs-on: macos-15
-    timeout-minutes: 30
+    # Same image as panecho-verify-build.yml and upstream's release job: the
+    # macOS 15 image's Xcode 16.4 rejects upstream's Swift.
+    runs-on: macos-26
+    timeout-minutes: 120
     env:
-      ZIG_REQUIRED: 0.15.2
       PANECHO_RELEASE_TAG: panecho-nightly
     steps:
       - name: Checkout
@@ -27,36 +28,10 @@ jobs:
           submodules: recursive
 
       - name: Select Xcode
-        run: |
-          set -euo pipefail
-          if [ -d "/Applications/Xcode.app/Contents/Developer" ]; then
-            XCODE_DIR="/Applications/Xcode.app/Contents/Developer"
-          else
-            XCODE_APP="$(ls -d /Applications/Xcode*.app 2>/dev/null | head -n 1 || true)"
-            if [ -z "$XCODE_APP" ]; then
-              echo "No Xcode.app found under /Applications" >&2
-              exit 1
-            fi
-            XCODE_DIR="$XCODE_APP/Contents/Developer"
-          fi
-          echo "DEVELOPER_DIR=$XCODE_DIR" >> "$GITHUB_ENV"
-          export DEVELOPER_DIR="$XCODE_DIR"
-          xcodebuild -version
-          xcrun --sdk macosx --show-sdk-path
+        run: ./scripts/select-ci-xcode.sh
 
       - name: Install Zig
-        run: |
-          set -euo pipefail
-          if command -v zig >/dev/null 2>&1 && zig version 2>/dev/null | grep -q "^${ZIG_REQUIRED}"; then
-            echo "zig ${ZIG_REQUIRED} already installed"
-            exit 0
-          fi
-          curl -fSL "https://ziglang.org/download/${ZIG_REQUIRED}/zig-aarch64-macos-${ZIG_REQUIRED}.tar.xz" -o /tmp/zig.tar.xz
-          tar xf /tmp/zig.tar.xz -C /tmp
-          sudo mkdir -p /usr/local/bin /usr/local/lib
-          sudo cp -f "/tmp/zig-aarch64-macos-${ZIG_REQUIRED}/zig" /usr/local/bin/zig
-          sudo cp -rf "/tmp/zig-aarch64-macos-${ZIG_REQUIRED}/lib" /usr/local/lib/zig
-          zig version
+        run: ./scripts/install-zig-ci.sh
 
       - name: Download sentry-free GhosttyKit.xcframework
         run: |
@@ -81,7 +56,9 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
         with:
-          go-version-file: daemon/remote/go.mod
+          # Mirrors upstream release.yml: the Xcode build's wireguard-go phase and
+          # the SSH daemon both build with this toolchain.
+          go-version: '1.26.x'
           cache: false
 
       - name: Build Panecho.app
@@ -167,13 +144,32 @@ jobs:
           echo "Panecho architectures: $APP_ARCHS"
           echo "CLI architectures: $CLI_ARCHS"
           echo "Ghostty helper architectures: $HELPER_ARCHS"
-          [[ "$APP_NAME" == "Panecho" ]]
-          [[ "$APP_DISPLAY_NAME" == "Panecho" ]]
-          [[ "$APP_ARCHS" == "arm64" ]]
-          [[ "$CLI_ARCHS" == "arm64" ]]
-          [[ "$HELPER_ARCHS" == "arm64" ]]
-          ! /usr/bin/otool -L "$APP_BINARY" | grep -E 'Sentry|PostHog'
-          ! /usr/bin/find "$APP_PATH" \( -iname '*Sentry*' -o -iname '*PostHog*' \) -print -quit | grep -q .
+          # The runner's bash is 3.2: set -e ignores a failing [[ ]] and any
+          # `! cmd` line, so every assertion here uses [ ] or an explicit exit.
+          [ "$APP_NAME" = "Panecho" ]
+          [ "$APP_DISPLAY_NAME" = "Panecho" ]
+          [ "$APP_ARCHS" = "arm64" ]
+          [ "$CLI_ARCHS" = "arm64" ]
+          [ "$HELPER_ARCHS" = "arm64" ]
+          ! /usr/bin/otool -L "$APP_BINARY" | grep -E 'Sentry|PostHog' || exit 1
+          ! /usr/bin/find "$APP_PATH" \( -iname '*Sentry*' -o -iname '*PostHog*' \) -print | grep . || exit 1
+          # Same Mach-O scan as panecho-verify-build.yml: a statically linked SDK
+          # leaves no *Sentry* file, and this workflow is the one that publishes.
+          # grep without -q drains its input: with pipefail, an early grep -q
+          # exit SIGPIPEs nm/strings and turns a match into a pass.
+          SCANNED=0
+          while IFS= read -r -d '' BIN; do
+            file "$BIN" | grep "Mach-O" >/dev/null || continue
+            SCANNED=$((SCANNED + 1))
+            if nm -a "$BIN" 2>/dev/null | grep -iE '(_OBJC_CLASS_\$_Sentry|SentrySDK|PostHogSDK)' >/dev/null; then
+              echo "::error::telemetry SDK symbols linked into ${BIN#"$APP_PATH/"}" >&2; exit 1
+            fi
+            if strings - "$BIN" 2>/dev/null | grep -iE 'ingest\.[a-z]*\.?sentry\.io|sentry_dsn|[a-z]+\.i\.posthog\.com|app\.posthog\.com' >/dev/null; then
+              echo "::error::telemetry ingest endpoint embedded in ${BIN#"$APP_PATH/"}" >&2; exit 1
+            fi
+          done < <(find "$APP_PATH" -type f -perm +111 -print0)
+          [ "$SCANNED" -ge 6 ] || { echo "::error::only $SCANNED Mach-O binaries scanned" >&2; exit 1; }
+          echo "no telemetry SDK symbols or ingest endpoints in $SCANNED Mach-O binaries"
 
       - name: Build remote daemon assets
         run: |

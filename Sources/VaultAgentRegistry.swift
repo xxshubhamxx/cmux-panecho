@@ -193,10 +193,11 @@ struct CmuxVaultAgentRegistration: Codable, Hashable, Sendable {
 
     /// The session an `.argvOption` value names, if any. agy also accepts a
     /// conversation id prefix (`--conversation 98c0e`) and resolves it itself,
-    /// so only a full UUID names an Antigravity conversation; for a prefix the
-    /// hook record, not argv, says which conversation the process is in.
+    /// and `muse resume` also accepts a session name, so only a full UUID names
+    /// their session; otherwise the hook record, not argv, says which one the
+    /// process is in.
     func argvSessionID(_ value: String) -> String? {
-        id == Self.builtInAntigravity.id && UUID(uuidString: value) == nil ? nil : value
+        (id == Self.builtInAntigravity.id || isBuiltInMuse) && UUID(uuidString: value) == nil ? nil : value
     }
 
     static var builtInAntigravity: CmuxVaultAgentRegistration {
@@ -516,6 +517,7 @@ struct CmuxVaultAgentRegistry: Sendable {
             CmuxVaultAgentRegistration.builtInAntigravity,
             CmuxVaultAgentRegistration.builtInGrok,
             CmuxVaultAgentRegistration.builtInKimi,
+            CmuxVaultAgentRegistration.builtInMuse,
             CmuxVaultAgentRegistration.builtInHermes,
         ]
         for path in configPaths(homeDirectory: homeDirectory, workingDirectory: workingDirectory, environment: environment, fileManager: fileManager) {

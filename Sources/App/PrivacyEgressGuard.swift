@@ -8,7 +8,9 @@ import Foundation
 /// built from `URLSessionConfiguration.default`. Sessions built from
 /// `URLSessionConfiguration.ephemeral` or `.background` ignore the registry,
 /// so any caller that constructs an ephemeral session MUST include its own
-/// `guard !PrivacyMode.isEnabled` short-circuit. This guard is a fail-closed
+/// `guard !PrivacyMode.isEnabled` short-circuit. `URLSessionWebSocketTask`s never
+/// consult `URLProtocol` on any session, so WebSocket openers need the same
+/// short-circuit. This guard is a fail-closed
 /// safety net in addition to per-feature privacy checks, not a substitute.
 enum PrivacyEgressGuard {
     private static let localhostNames: Set<String> = [

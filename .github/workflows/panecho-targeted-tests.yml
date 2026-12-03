@@ -34,12 +34,7 @@ jobs:
           submodules: recursive
 
       - name: Select Xcode
-        run: |
-          set -euo pipefail
-          XCODE_DIR="/Applications/Xcode.app/Contents/Developer"
-          [ -d "$XCODE_DIR" ] || XCODE_DIR="$(ls -d /Applications/Xcode*.app 2>/dev/null | head -n 1)/Contents/Developer"
-          echo "DEVELOPER_DIR=$XCODE_DIR" >> "$GITHUB_ENV"
-          DEVELOPER_DIR="$XCODE_DIR" xcodebuild -version
+        run: ./scripts/select-ci-xcode.sh
 
       - name: Install Zig
         run: ./scripts/install-zig-ci.sh

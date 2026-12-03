@@ -75,7 +75,7 @@ artifacts/
 
 # Apple code-signing & notarization credentials — NEVER commit (public repo).
 # Signing runs in a private repo / self-hosted runner; creds live only there
-# or in the macOS Keychain. See docs/panecho-signing.md.
+# or in the macOS Keychain. Releases are ad-hoc signed; see docs/panecho-signing.md.
 *.p12
 *.p8
 *.cer

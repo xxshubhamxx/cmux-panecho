@@ -140,7 +140,10 @@ hyper-util = { version = "0.1", features = ["service", "tokio"] }
 # the cross-platform fs-event backend for the fs_watch stream family.
 ignore = "0.4"
 notify = "8"
-iroh = { version = "1.0.3", default-features = false, features = ["fast-apple-datapath", "portmapper", "tls-ring"] }
+# platform-verifier: iroh-relay verifies relay TLS against the OS trust store,
+# not its compiled-in webpki list, which still trusted the leaked emSign
+# (eMudhra) roots (manaflow-ai/cmux#25452).
+iroh = { version = "1.0.3", default-features = false, features = ["fast-apple-datapath", "portmapper", "tls-ring", "platform-verifier"] }
 subtle = "2.6.1"
 parking_lot = "0.12"
 wait-timeout = "0.2"
@@ -169,8 +172,13 @@ crossterm = { path = "vendor/crossterm" }
 # exhaustive event mapping in the same source-controlled compatibility layer.
 terminput-crossterm = { path = "vendor/terminput-crossterm" }
 
+# Fat LTO with one codegen unit makes the shipped macOS arm64 cmux-tui about a
+# quarter smaller (45.4 -> 34.3 MB before stripping) for ~1m45s of release build.
+# Every release waits for this client: #19506's one lost-runner publish did not
+# recur in three release-path publishes on the same 6-vCPU macOS runner.
 [profile.release]
-lto = "thin"
+lto = "fat"
+codegen-units = 1
 
 # Debug builds are what mux-dev dogfood runs; opt-level 0 makes the
 # per-frame render/diff path visibly laggy. Light optimization for our

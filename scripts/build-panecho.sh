@@ -45,9 +45,9 @@ XCODEBUILD_ARGS=(
   -xcconfig "$XCCONFIG_PATH"
 )
 
-if [[ "${PANECHO_ALLOW_CODESIGN:-0}" != "1" ]]; then
-  XCODEBUILD_ARGS+=(CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO)
-fi
+# Xcode signing would embed restricted entitlements that an ad-hoc app
+# cannot launch with. Sign after staging with adhoc-sign-panecho-bundle.sh.
+XCODEBUILD_ARGS+=(CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO)
 
 xcodebuild "${XCODEBUILD_ARGS[@]}" "$@" build
 

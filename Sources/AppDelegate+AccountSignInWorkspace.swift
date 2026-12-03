@@ -8,7 +8,8 @@ extension AppDelegate {
         preferredWindow: NSWindow? = nil,
         debugSource: String = "accountSignIn"
     ) -> Bool {
-        guard CmuxFeatureFlags.shared.isSidebarAccountButtonEnabled else {
+        // Panecho: no sign-in pane in privacy mode (Cloud and account flows are off).
+        guard !PrivacyMode.isEnabled, CmuxFeatureFlags.shared.isSidebarAccountButtonEnabled else {
 #if DEBUG
             cmuxDebugLog("accountSignIn.blocked_flag source=\(debugSource)")
 #endif

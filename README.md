@@ -1,11 +1,91 @@
 <h1 align="center">PanEcho (pane + echo)</h1>
 <p align="center">A Ghostty-based macOS terminal with vertical tabs and notifications for AI coding agents</p>
 
-<p align="center">
-  <a href="https://github.com/xxshubhamxx/cmux-panecho/releases/latest/download/Panecho.dmg">
-    <img src="./docs/assets/macos-badge.png" alt="Download panecho for macOS" width="180" />
-  </a>
-</p>
+## Install
+
+> **Panecho is not signed or notarized by Apple.**
+> Apple has not checked this app. macOS cannot confirm who built it.
+> Install it only if you trust this repository. You can also [build it from source](docs/panecho-build-and-verify.md).
+
+You need macOS 14 or later on an Apple Silicon Mac. Intel Macs are not supported.
+
+1. Quit Panecho if it is open.
+2. Open the **Terminal** app.
+3. Paste this block. Press Return.
+
+```bash
+cd "$(mktemp -d)" &&
+curl -fLO https://github.com/xxshubhamxx/cmux-panecho/releases/latest/download/panecho-macos.zip &&
+curl -fsSL https://github.com/xxshubhamxx/cmux-panecho/releases/latest/download/panecho-macos.zip.sha256 | shasum -a 256 -c &&
+ditto -x -k panecho-macos.zip . &&
+xattr -dr com.apple.quarantine Panecho.app &&
+rm -rf /Applications/Panecho.app &&
+mv Panecho.app /Applications/ &&
+open /Applications/Panecho.app
+```
+
+The block does these things in order:
+
+- It downloads the latest release.
+- It verifies the download against the SHA-256 checksum from the release. You see `panecho-macos.zip: OK`. If the checksum does not match, the install stops and nothing changes.
+- It removes the quarantine mark. macOS blocks unsigned apps that have this mark.
+- It replaces any older copy in your Applications folder. Then it opens Panecho.
+
+The block does not use `sudo`. It does not change your system security settings.
+
+The checksum shows that the download is complete and matches the release. It does not replace an Apple signature.
+
+### Upgrade
+
+Panecho does not update itself. To upgrade, quit Panecho and paste the same block again. Your settings and saved sessions stay.
+
+macOS links each permission to one exact build. After an upgrade, macOS can ask for the same permissions again. This is normal for an unsigned app.
+
+A permission can also stop working after an upgrade, for example Accessibility shows as on but has no effect. This is more likely when you upgrade from a signed build (0.65.0.1 or older). If that happens, run this command once. macOS then asks for each permission again.
+
+```bash
+tccutil reset All io.panecho.app
+```
+
+### If the install stops with "Operation not permitted"
+
+macOS can stop Terminal from removing an older signed copy of Panecho.
+
+1. Open your Applications folder in Finder.
+2. Drag Panecho to the Trash.
+3. Paste the install block again.
+
+### If the install stops with "Permission denied"
+
+Your account cannot write to `/Applications`. Run `mkdir -p ~/Applications`. Then run the block again with `~/Applications` in place of `/Applications` in the last three lines.
+
+### If you downloaded the zip with a browser
+
+The browser adds the quarantine mark. macOS then blocks the app.
+
+- macOS 15 and later show: *Apple could not verify "Panecho" is free of malware that may harm your Mac or compromise your privacy.* A right-click on the app and **Open** does not help on these versions.
+- macOS 14 shows: *"Panecho" cannot be opened because the developer cannot be verified.*
+- Some Macs show: *"Panecho" is damaged and can't be opened.* The app is not damaged.
+
+The simplest fix is to use the install block above instead. It replaces the browser copy.
+
+To keep the browser copy, move Panecho to your Applications folder. Then run this command and open Panecho again.
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Panecho.app
+```
+
+To verify a browser download, also download `panecho-macos.zip.sha256` from the same release. Keep both files in Downloads. Then run this command. It must print `panecho-macos.zip: OK`.
+
+```bash
+cd ~/Downloads && shasum -a 256 -c panecho-macos.zip.sha256
+```
+
+Safari can unpack the zip and delete it. Then there is nothing to verify. Use the install block instead.
+
+You can also allow the app without Terminal. Try to open Panecho once. Then open **System Settings**, then **Privacy & Security**. Scroll down and click **Open Anyway**. macOS asks for your password.
+
+
 
 
 <p align="center">
@@ -93,20 +173,6 @@ Sidebar shows git branch, linked PR status/number, working directory, listening 
 - **Keyboard shortcuts** — [Extensive shortcuts](https://cmux.com/docs/keyboard-shortcuts) for workspaces, splits, browser, and more
 - **Open source** — Free and GPL-licensed
 
-## Install
-
-### DMG (recommended)
-
-<a href="https://github.com/xxshubhamxx/cmux-panecho/releases/latest/download/Panecho.dmg">
-  <img src="./docs/assets/macos-badge.png" alt="Download panecho for macOS" width="180" />
-</a>
-
-Download [Panecho.dmg](https://github.com/xxshubhamxx/cmux-panecho/releases/latest/download/Panecho.dmg), open the `.dmg`, and drag panecho to your Applications folder.
-
-This is the recommended and only supported way to install panecho.
-
-On first launch, macOS may ask you to confirm opening an app from an identified developer. Click **Open** to proceed.
-
 ## Why panecho?
 
 panecho is inspired by [cmux](https://github.com/manaflow-ai/cmux) and keeps the same spirit of a fast, native, scriptable terminal workspace for AI coding agents.
@@ -154,7 +220,9 @@ For shell watcher churn and managed-Mac process audit volume, see the supported
 
 | Shortcut | Action |
 |----------|--------|
-| ⌘ N | New workspace |
+| ⌘ N | New local workspace |
+| ⌘ Y | New Cloud workspace on the last usable Cloud context; opens New Cloud Machine when none is available |
+| ⌘ ⇧ Y | New Cloud machine |
 | ⌘ 1–8 | Jump to workspace 1–8 |
 | ⌘ 9 | Jump to last workspace |
 | ⌃ ⌘ ] | Next workspace |
@@ -247,9 +315,11 @@ Command palette navigation shortcuts, including ⌃ P, are also customizable and
 
 ## Nightly Builds
 
-[Download panecho NIGHTLY](https://github.com/xxshubhamxx/cmux-panecho/releases/latest/download/Panecho.dmg)
+A prerelease build is published under the [`panecho-nightly`](https://github.com/xxshubhamxx/cmux-panecho/releases/tag/panecho-nightly) tag. CI builds it from the `main` branch. It can be unstable.
 
-panecho NIGHTLY is a separate app with its own bundle ID, so it can run alongside the stable version if you choose to ship separate nightlies. Built automatically from the latest `main` commit and can auto-update via its own Sparkle feed.
+The nightly build has the same name and bundle ID as the stable build. It replaces the stable build. You cannot run the two side by side.
+
+The nightly build is not signed or notarized by Apple. It does not update itself.
 
 Report nightly bugs on [GitHub Issues](https://github.com/xxshubhamxx/cmux-panecho/issues).
 
@@ -483,31 +553,6 @@ If you'd like to support development and get early access to what's coming next:
 - Prioritized feature requests and bug fixes
 - Early access features and experiments
 - Faster iteration on workflows for AI coding agents
-
-## Install
-
-### DMG (recommended)
-
-<a href="https://github.com/manaflow-ai/cmux/releases/latest/download/cmux-macos.dmg">
-  <img src="./docs/assets/macos-badge.png" alt="Download cmux for macOS" width="180" />
-</a>
-
-Open the `.dmg` and drag cmux to your Applications folder. cmux auto-updates via Sparkle, so you only need to download once.
-
-### Homebrew
-
-```bash
-brew tap manaflow-ai/cmux
-brew install --cask cmux
-```
-
-To update later:
-
-```bash
-brew upgrade --cask cmux
-```
-
-On first launch, macOS may ask you to confirm opening an app from an identified developer. Click **Open** to proceed.
 
 ## License
 

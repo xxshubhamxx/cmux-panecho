@@ -84,12 +84,17 @@ jobs:
           echo "archive_sha256: $SHA256"
           echo "checksums line: ${{ steps.sha.outputs.sha }}  $SHA256"
           echo "=============================================================="
-          # Confirm sentry is gone from the built binary
-          if strings GhosttyKit.xcframework/*/GhosttyKit.framework/Versions/A/GhosttyKit 2>/dev/null | grep -q "ghostty/sentry"; then
-            echo "WARNING: 'ghostty/sentry' string still present" >&2
-          else
-            echo "OK: no ghostty/sentry string in the built framework"
-          fi
+          # Confirm sentry is gone from the built static libraries (the
+          # xcframework holds <platform>/*.a, not GhosttyKit.framework). grep
+          # without -q reads all input, so pipefail never sees a SIGPIPE.
+          LIBS=(GhosttyKit.xcframework/*/*.a)
+          [ -f "${LIBS[0]}" ] || { echo "::error::no static libraries in GhosttyKit.xcframework" >&2; exit 1; }
+          for LIB in "${LIBS[@]}"; do
+            if strings - "$LIB" | grep -E 'ghostty/sentry|sentry_init|sentry\.io' >/dev/null; then
+              echo "::error::sentry is still linked into $LIB" >&2; exit 1
+            fi
+          done
+          echo "OK: no sentry in ${#LIBS[@]} GhosttyKit static libraries"
 
       - name: Upload to fork release
         env:
@@ -100,6 +105,7 @@ jobs:
           gh release delete "$TAG" -R xxshubhamxx/cmux-panecho --yes --cleanup-tag 2>/dev/null || true
           gh release create "$TAG" \
             -R xxshubhamxx/cmux-panecho \
+            --latest=false \
             --title "GhosttyKit no-sentry (${{ steps.sha.outputs.sha }})" \
             --notes "GhosttyKit.xcframework built with -Dsentry=false (no crash reporter). archive sha256: ${{ steps.pkg.outputs.sha256 }}" \
             GhosttyKit.xcframework.tar.gz

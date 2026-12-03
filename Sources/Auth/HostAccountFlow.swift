@@ -1,6 +1,8 @@
 import CmuxCloud
+import CmuxProductAnalytics
 import AppKit
 import CMUXAuthCore
+import CMUXMobileCore
 import CmuxAuthRuntime
 import CmuxSettingsUI
 import Foundation
@@ -11,26 +13,35 @@ import Observation
 /// the `AccountSection` can drive sign-in / sign-out / team selection without
 /// depending on the auth packages.
 ///
-/// A projection over the coordinator, browser flow, and feature flags. The
-/// stored Pro availability value forwards feature-flag notifications so
-/// SwiftUI views that read this adapter in `body` re-render when remote flags
-/// change after Settings is already open.
+/// A projection over the coordinator and browser flow. Upgrade entrypoints
+/// remain available independently of remote rollout configuration.
 @MainActor
 @Observable
 final class HostAccountFlow: AccountFlow, AccountSignInFlow {
     let coordinator: AuthCoordinator
     private let browserSignIn: HostBrowserSignInFlow
-    private let featureFlags = CmuxFeatureFlags.shared
-    @ObservationIgnored private var featureFlagsObserver: (any NSObjectProtocol)?
-    private(set) var isProUpgradeAvailable: Bool
     private(set) var billingPlanState = BillingPlanState.unknown
     var isProActive: Bool { billingPlanState.isPro }
+    /// The signed-in account's tier, or nil while it is unknown.
+    var planTier: CmuxPlanTier? { hasLoadedBillingPlan ? billingPlanState.tier : nil }
+    /// The tier every upgrade entrypoint offers, or nil to hide them.
+    var upgradeOffer: CmuxPlanTier? {
+        // Panecho: no billing backend in privacy mode, so no upgrade offer.
+        guard !PrivacyMode.isEnabled else { return nil }
+        return CmuxPlanTier.upgradeOffer(isSignedIn: currentIdentity != nil, knownTier: planTier)
+    }
+    /// The Settings plan row renders for every tier; it picks its own copy
+    /// and actions from ``planTier``. Menus gate on ``upgradeOffer`` instead.
+    /// Panecho: hidden in privacy mode (upstream used to gate it on a remote flag).
+    var isProUpgradeAvailable: Bool { !PrivacyMode.isEnabled }
     var canManageBilling: Bool { billingPlanState.canManageBilling }
     /// The account whose plan is known, or nil while the plan is unknown.
     var billingPlanIdentityID: String? { billingPlanState.accountID }
     /// The most recent plan request. Only it may write, so an older request
     /// that finishes late cannot overwrite a newer answer.
     @ObservationIgnored private var billingPlanRequestID: UUID?
+    /// The account and team the current plan answer belongs to.
+    @ObservationIgnored private var billingPlanScope: String?
     /// Whether `isProActive` is a real answer for the signed-in account.
     var hasLoadedBillingPlan: Bool {
         guard let billingPlanIdentityID else { return false }
@@ -54,27 +65,19 @@ final class HostAccountFlow: AccountFlow, AccountSignInFlow {
     @ObservationIgnored var receivedInvitationsPoll: Task<Void, Never>?
     @ObservationIgnored var receivedInvitationsLoaded = false
     var isCreatingTeam: Bool { coordinator.isCreatingTeam }
+    @ObservationIgnored let analytics: ProductAnalytics
+    @ObservationIgnored var analyticsState = AccountAnalyticsState()
 
-    init(coordinator: AuthCoordinator, browserSignIn: HostBrowserSignInFlow) {
+    init(
+        coordinator: AuthCoordinator,
+        browserSignIn: HostBrowserSignInFlow,
+        analytics: ProductAnalytics = .app
+    ) {
         self.coordinator = coordinator
         self.browserSignIn = browserSignIn
-        isProUpgradeAvailable = featureFlags.isProUpgradeUIEnabled
-        featureFlagsObserver = NotificationCenter.default.addObserver(
-            forName: .cmuxFeatureFlagsDidChange,
-            object: featureFlags,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in
-                self?.isProUpgradeAvailable = CmuxFeatureFlags.shared.isProUpgradeUIEnabled
-            }
-        }
+        self.analytics = analytics
         startCoordinatorObservation()
-    }
-
-    deinit {
-        if let featureFlagsObserver {
-            NotificationCenter.default.removeObserver(featureFlagsObserver)
-        }
+        syncAnalytics()
     }
 
     var currentIdentity: AccountIdentity? {
@@ -146,14 +149,25 @@ final class HostAccountFlow: AccountFlow, AccountSignInFlow {
             return .rejected
         case .cancelled:
             return .cancelled
+        case .rateLimited:
+            return .rateLimited
         }
     }
 
+    var isRetryingAfterRateLimit: Bool {
+        browserSignIn.isRetryingAfterRateLimit
+    }
+
     func startSignIn() {
+        // Panecho: remote sign-in is off in privacy mode; every UI entry point lands here.
+        guard !PrivacyMode.isEnabled else { return }
+        noteSignInStarted()
         browserSignIn.beginSignIn()
     }
 
     func startSignInForPane() -> URL? {
+        guard !PrivacyMode.isEnabled else { return nil }
+        noteSignInStarted()
         browserSignIn.beginSignIn()
         return browserSignIn.activeAttemptSignInURL
     }
@@ -165,7 +179,9 @@ final class HostAccountFlow: AccountFlow, AccountSignInFlow {
     /// Runs the same hosted Stack sign-in used by every UI entrypoint, while
     /// allowing socket callers to await a bounded result.
     func signIn(timeout: TimeInterval) async -> Bool {
-        await browserSignIn.signIn(timeout: timeout)
+        guard !PrivacyMode.isEnabled else { return false }
+        noteSignInStarted()
+        return await browserSignIn.signIn(timeout: timeout)
     }
 
     /// Issues the manual hosted Stack sign-in URL through the same callback
@@ -176,7 +192,10 @@ final class HostAccountFlow: AccountFlow, AccountSignInFlow {
 
     /// Completes an external hosted Stack callback through the shared attempt.
     func handleCallbackURL(_ url: URL, delivery: AuthCallbackDelivery) async -> Bool {
-        await browserSignIn.handleCallbackURL(url, delivery: delivery)
+        // Panecho: never complete a sign-in (token exchange) in privacy mode, even
+        // from the embedded-browser callback path or a socket-issued manual URL.
+        guard !PrivacyMode.isEnabled else { return false }
+        return await browserSignIn.handleCallbackURL(url, delivery: delivery)
     }
 
     func openSignInInDefaultBrowser() {
@@ -195,9 +214,20 @@ final class HostAccountFlow: AccountFlow, AccountSignInFlow {
         )
     }
 
+    var lastSignInFailureDetail: String? {
+        browserSignIn.lastFailureDetail
+    }
+
+    func copyFailureDetail(_ detail: String) -> Bool {
+        GhosttyApp.terminalPasteboard.writeString(detail, to: .general)
+    }
+
     func signOut() async {
+        // Captured before the sign-out so it joins the signed-in person.
+        analytics.signedOut()
         await browserSignIn.signOut()
         billingPlanState = .unknown
+        restoreAnalyticsIfStillSignedIn()
     }
 
     /// Set for the whole switch so sign-in gates show its progress instead of
@@ -209,6 +239,7 @@ final class HostAccountFlow: AccountFlow, AccountSignInFlow {
     /// account. The browser may still hold a cmux session; the page's chooser
     /// offers "continue as" that account or a different one.
     func switchAccount() async {
+        guard !PrivacyMode.isEnabled else { return }
         // Clicking again while a switch's window is open (it may be behind
         // other windows) replaces that attempt with a fresh window; the
         // sign-out already happened, so it is not repeated. A click while the
@@ -226,6 +257,7 @@ final class HostAccountFlow: AccountFlow, AccountSignInFlow {
             switchAttempt = nil
         }
         await signOut()
+        noteSignInStarted()
         var attempt = browserSignIn.beginSignIn(selectAccount: true)
         switchAttempt = attempt
         // Stay switching until the newest attempt settles: a replaced one
@@ -240,8 +272,10 @@ final class HostAccountFlow: AccountFlow, AccountSignInFlow {
     /// Socket variant of sign-out. The underlying sign-out continues if the
     /// caller's deadline expires, matching the browser flow contract.
     func signOut(timeout: TimeInterval) async {
+        analytics.signedOut()
         await browserSignIn.signOut(timeout: timeout)
         billingPlanState = .unknown
+        restoreAnalyticsIfStillSignedIn()
     }
 
     func refreshCurrentUser() async {
@@ -264,8 +298,14 @@ final class HostAccountFlow: AccountFlow, AccountSignInFlow {
         billingPlanRequestID = requestID
         // Do not project the previous team/account's entitlement while this
         // request is in flight. Unknown keeps Cloud enabled until a verified
-        // response arrives and avoids a false Free/Upgrade state.
-        billingPlanState = .unknown
+        // response arrives and avoids a false Free/Upgrade state. A refresh
+        // of the same account and team keeps its answer, so a failed refresh
+        // does not hide every upgrade entrypoint until the next change.
+        let scope = "\(identityID):\(confirmedTeamID ?? "personal")"
+        if billingPlanScope != scope {
+            billingPlanState = .unknown
+            billingPlanScope = scope
+        }
         let tokens = try? await coordinator.currentTokens()
 
         do {
@@ -278,8 +318,10 @@ final class HostAccountFlow: AccountFlow, AccountSignInFlow {
             billingPlanState = billingPlanState.applyingSuccess(
                 for: identityID,
                 isPro: details.isPro,
-                canManageBilling: details.canManageBilling
+                canManageBilling: details.canManageBilling,
+                tier: details.tier
             )
+            analytics.notePlan(accountID: identityID, isPaid: details.isPro)
             return true
         } catch {
             // A cancelled request (the panel went away) says nothing about the plan.
