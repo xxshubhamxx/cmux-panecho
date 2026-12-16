@@ -100,7 +100,13 @@ public struct ChiefSystemPrompt: Sendable, Equatable {
             Self.identity(userName: name),
             Self.tools,
             Self.codingAgentsSection(dangerouslySkipPermissions: context.dangerouslySkipPermissions),
-            Self.cloudSection(dangerouslySkipPermissions: context.dangerouslySkipPermissions),
+        ]
+        // Panecho privacy mode: no Cloud machines, sign-in or Pro upsell, so Chief is not told to
+        // offer them. Read live via getenv (the app sets PANECHO_PRIVACY_MODE at launch).
+        if getenv("PANECHO_PRIVACY_MODE") == nil {
+            sections.append(Self.cloudSection(dangerouslySkipPermissions: context.dangerouslySkipPermissions))
+        }
+        sections += [
             Self.settings,
             Self.memoryRules,
             Self.environment(context),

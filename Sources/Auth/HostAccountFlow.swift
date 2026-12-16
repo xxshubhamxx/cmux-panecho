@@ -334,7 +334,8 @@ final class HostAccountFlow: AccountFlow, AccountSignInFlow {
 
     @discardableResult
     func refreshBillingPlanAndReportSuccess() async -> Bool {
-        guard coordinator.currentUser != nil, let identityID = currentIdentity?.id else {
+        // Panecho: no billing backend in privacy mode (covers the new team-change refresh too).
+        guard !PrivacyMode.isEnabled, coordinator.currentUser != nil, let identityID = currentIdentity?.id else {
             billingPlanState = .unknown
             return false
         }

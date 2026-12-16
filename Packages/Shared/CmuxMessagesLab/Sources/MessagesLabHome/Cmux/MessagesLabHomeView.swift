@@ -21,8 +21,10 @@ public final class MessagesLabHomeView: NSView {
         HomeMarkdownPolicy.install()
         controller = ChatController(wake: wake)
         // Link cards fetch their preview (title, image) for links the user or an agent sent (README).
+        // Panecho privacy mode: no fetcher (ephemeral URLSession and LinkPresentation bypass the egress
+        // guard), so every link card is the domain card. Read live via getenv (the app sets it at launch).
         projection = HomeProjection(store: store, conversation: conversation, me: me, controller: controller,
-                                    linkPreviews: HomeLinkPreviews())
+                                    linkPreviews: getenv("PANECHO_PRIVACY_MODE") == nil ? HomeLinkPreviews() : nil)
         super.init(frame: .zero)
         wantsLayer = true
         addSubview(controller.host)

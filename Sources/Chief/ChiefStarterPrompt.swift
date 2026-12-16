@@ -33,6 +33,8 @@ struct ChiefStarterPrompt: Equatable {
             ChiefStarterPrompt(title: ChiefStrings.firstRunRemember, text: fillText(ChiefStrings.firstRunRememberFill),
                                symbol: "bookmark", sends: false),
         ]
+        // Panecho: no Cloud machines in privacy mode, so no Cloud chip.
+        .filter { !(PrivacyMode.isEnabled && $0.title == ChiefStrings.firstRunCloudMachine) }
     }
 
     /// "Remember that I prefer" (or a translation ending in "…") becomes
