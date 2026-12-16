@@ -1,3 +1,4 @@
+import CmuxSSHClipboardTrust
 import CmuxCloud
 import CmuxCloudTui
 import CmuxCore
@@ -11,6 +12,7 @@ private let sshTuiWorkspaceLogger = Logger(subsystem: "com.cmuxterm.app", catego
 @MainActor
 final class SSHTuiWorkspaceCoordinator {
     private let catalog: SurfaceCatalog
+    private let sshClipboardWriteTrustStore: SSHClipboardWriteTrustStore
     private let clientURL: () -> URL?
     private let paths: CloudTuiClientPaths
     private var attempts: [UUID: Task<Void, Never>] = [:]
@@ -32,9 +34,16 @@ final class SSHTuiWorkspaceCoordinator {
         let backoff: SSHTuiAttachBackoff?
     }
 
-    init(catalog: SurfaceCatalog, clientURL: @escaping () -> URL?, paths: CloudTuiClientPaths,
-         retryPolicy: SSHTuiAttachRetryPolicy = .standard, clock: any Clock<Duration> = ContinuousClock()) {
+    init(
+        catalog: SurfaceCatalog,
+        clientURL: @escaping () -> URL?,
+        paths: CloudTuiClientPaths,
+        sshClipboardWriteTrustStore: SSHClipboardWriteTrustStore? = nil,
+        retryPolicy: SSHTuiAttachRetryPolicy = .standard,
+        clock: any Clock<Duration> = ContinuousClock()
+    ) {
         self.catalog = catalog
+        self.sshClipboardWriteTrustStore = sshClipboardWriteTrustStore ?? SSHClipboardWriteTrustStore(defaults: .standard)
         self.clientURL = clientURL
         self.paths = paths
         self.retryPolicy = retryPolicy
@@ -42,8 +51,12 @@ final class SSHTuiWorkspaceCoordinator {
         agentStatus = SSHTuiAgentStatusProjector(catalog: catalog)
         catalogObserver = NotificationCenter.default.addObserver(
             forName: SurfaceCatalog.didChangeNotification, object: catalog, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.retryRecoveriesWhoseLinkCameUp() }
+        ) { [weak self] notification in
+            MainActor.assumeIsolated {
+                self?.retryRecoveriesWhoseLinkCameUp(
+                    changedMachines: notification.userInfo?["machines"] as? [String]
+                )
+            }
         }
     }
 
@@ -182,10 +195,16 @@ final class SSHTuiWorkspaceCoordinator {
     /// The provider's terminal mirrors reconnect the carrier on their own.
     /// When that brings the machine link up, a waiting or parked restore
     /// attach retries at once so the workspace reports connected promptly.
-    private func retryRecoveriesWhoseLinkCameUp() {
+    private func retryRecoveriesWhoseLinkCameUp(changedMachines: [String]?) {
         guard !recoveries.isEmpty else { return }
+        let linkStates = SSHTuiAttachRetryPolicy.recoveryLinkStates(
+            machines: recoveries.values.lazy.map(\.machine),
+            changedMachines: changedMachines,
+            readState: { catalog.machines[$0]?.linkState }
+        )
+        guard !linkStates.isEmpty else { return }
         for (workspaceID, recovery) in recoveries {
-            let linkState = catalog.machines[recovery.machine]?.linkState
+            guard let linkState = linkStates[recovery.machine] else { continue }
             guard SSHTuiAttachRetryPolicy.shouldRetryNow(
                 linkWasConnectedAtFailure: recovery.linkWasConnectedAtFailure,
                 linkState: linkState
@@ -216,7 +235,10 @@ final class SSHTuiWorkspaceCoordinator {
         let links = SSHTuiLinkManager(connection: connection, clientURL: clientURL, paths: paths,
                                      isEnabled: { ManagedRemoteConnectionsPolicy.isEnabled },
                                      agentHookProviders: { SSHTuiConnection.agentHookProviders(defaults: .standard) })
-        let provider = CmuxTuiSurfaceProvider(summary: .ssh(connection), links: links, catalog: catalog)
+        let provider = CmuxTuiSurfaceProvider(
+            summary: .ssh(connection), links: links, catalog: catalog,
+            sshClipboardWriteTrustStore: sshClipboardWriteTrustStore
+        )
         catalog.register(provider)
         return provider
     }

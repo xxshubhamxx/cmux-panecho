@@ -344,7 +344,7 @@ public final class CmuxWebView: CmuxUndoableWebView {
     )
     /// Called when "Open Link in New Tab" context menu is selected.
     /// Bypasses createWebViewWith so the link opens as a tab, not a popup.
-    public var onContextMenuOpenLinkInNewTab: ((URL) -> Void)?
+    public var onContextMenuOpenLinkInNewTab: ((URL, Bool) -> Void)?
     /// Called when a link takes keyboard focus, and with `nil` when it loses
     /// it, so the pane can show the link's URL as it does on hover.
     public var onKeyboardFocusedLinkChanged: ((URL?) -> Void)?
@@ -1043,6 +1043,9 @@ public final class CmuxWebView: CmuxUndoableWebView {
         if event.modifierFlags.contains(.control) {
             contextMenuCapturedLink = nil
         }
+        // A person's click that opens a context menu always gets it, even if
+        // an automated click earlier left a suppression pending.
+        automationContextMenuSuppression.noteUserMouseDown(event)
         performBrowserClickFocusHandoff {
             super.mouseDown(with: event)
         }
@@ -1056,8 +1059,8 @@ public final class CmuxWebView: CmuxUndoableWebView {
         if !browserNativeInputDeliveryOwner.isDispatchActive { onPhysicalUserInteraction?() }
         contextMenuCapturedLink = nil
         // A physical right click always gets its menu, even if an automated
-        // right click earlier left a suppression pending (page prevented it).
-        automationContextMenuSuppressionCount = 0
+        // click earlier left a suppression pending (page prevented it).
+        automationContextMenuSuppression.noteUserMouseDown(event)
         super.rightMouseDown(with: event)
     }
 
@@ -2416,9 +2419,9 @@ public final class CmuxWebView: CmuxUndoableWebView {
 
     @objc private func contextMenuOpenLinkInNewTab(_ sender: Any?) {
         let point = lastContextMenuPoint
-        resolveContextMenuLinkURL(at: point) { [weak self] url in
+        resolveContextMenuLinkTarget(at: point) { [weak self] url, sourceIsLocalFile in
             guard let self, let url else { return }
-            self.onContextMenuOpenLinkInNewTab?(url)
+            self.onContextMenuOpenLinkInNewTab?(url, sourceIsLocalFile)
         }
     }
 

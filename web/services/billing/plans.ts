@@ -33,13 +33,13 @@ export const PRO_PRICING_USD = {
   },
 } as const satisfies MonthlyOrYearlyPlanPricing;
 
-/** Entry Cloud plan, billed monthly with a small capped VM allowance. */
+/** Plus keeps the historical `go` plan ID for existing subscriptions. */
 export const GO_PRICING_USD = {
   month: {
-    billedAmount: 10,
-    monthlyEquivalent: 10,
+    billedAmount: 15,
+    monthlyEquivalent: 15,
     discountPercent: 0,
-    lookupKey: "cmux-go-monthly-10",
+    lookupKey: "cmux-starter-monthly-15",
   },
 } as const satisfies MonthlyOnlyPlanPricing;
 
@@ -73,6 +73,39 @@ export const MAX_PRICING_USD = {
 } as const satisfies MonthlyOrYearlyPlanPricing;
 
 /**
+ * cmux NEXT Cloud plans, sold monthly only. Their Stripe Prices come from
+ * STRIPE_PRICE_NEXT_PLUS_MONTHLY / STRIPE_PRICE_NEXT_PRO_MONTHLY /
+ * STRIPE_PRICE_NEXT_MAX_MONTHLY; with a variable unset that plan is not for
+ * sale (see services/billing/nextPlans.ts).
+ */
+export const NEXT_PLUS_PRICING_USD = {
+  month: {
+    billedAmount: 20,
+    monthlyEquivalent: 20,
+    discountPercent: 0,
+    lookupKey: "cmux-next-plus-monthly-20-v2",
+  },
+} as const satisfies MonthlyOnlyPlanPricing;
+
+export const NEXT_PRO_PRICING_USD = {
+  month: {
+    billedAmount: 50,
+    monthlyEquivalent: 50,
+    discountPercent: 0,
+    lookupKey: "cmux-next-pro-monthly-50",
+  },
+} as const satisfies MonthlyOnlyPlanPricing;
+
+export const NEXT_MAX_PRICING_USD = {
+  month: {
+    billedAmount: 200,
+    monthlyEquivalent: 200,
+    discountPercent: 0,
+    lookupKey: "cmux-next-max-monthly-200",
+  },
+} as const satisfies MonthlyOnlyPlanPricing;
+
+/**
  * New checkouts default to monthly. Pro and Max also sell yearly Prices; Go
  * and Team stay monthly, and their historical annual subscriptions remain
  * valid.
@@ -83,11 +116,35 @@ export const MAX_BILLING_INTERVALS: readonly BillingInterval[] = ["month", "year
 export const GO_BILLING_INTERVALS: readonly BillingInterval[] = ["month"];
 
 /**
+ * The prices the hosted plan-switch portal lists, so the only subscriptions
+ * it can switch (web/scripts/stripe/provision-catalog.sh provisions exactly
+ * these). Every listed price is also a choice any subscriber in that portal
+ * can pick. Yearly subscribers switch in the dashboard, which keeps their
+ * interval, so Pro yearly is not listed: it would only let a monthly
+ * subscriber move onto it. Neither a grandfathered price nor the
+ * monthly-only Plus plan is listed; a subscription on one switches in the
+ * dashboard instead, which prices any subscription.
+ */
+export const PORTAL_SWITCHABLE_LOOKUP_KEYS: readonly string[] = [
+  PRO_PRICING_USD.month.lookupKey,
+  MAX_PRICING_USD.month.lookupKey,
+  MAX_PRICING_USD.year.lookupKey,
+];
+
+export function isPortalSwitchableLookupKey(lookupKey: string | null | undefined): boolean {
+  return typeof lookupKey === "string" && PORTAL_SWITCHABLE_LOOKUP_KEYS.includes(lookupKey);
+}
+
+/**
  * Lookup keys that no new checkout may use. Each stays active in Stripe for
  * the subscriptions grandfathered on it; the dashboard prices those rows from
  * the subscription's own Stripe amount, never from these keys.
  */
 export const LEGACY_PRICE_LOOKUP_KEYS = [
+  "cmux-starter-monthly-20", // $20/mo; existing Plus subscriptions only
+  "cmux-next-plus-monthly-20", // historical NEXT Plus lookup key
+  "cmux-next-plus-monthly-10", // $10/mo; existing NEXT Plus subscriptions only
+  "cmux-go-monthly-10", // $10/mo; existing Go subscriptions only
   "cmux-pro-monthly", // $30/mo
   "cmux-pro-yearly", // $240/yr
   "cmux-pro-yearly-288", // $288/yr

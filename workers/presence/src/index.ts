@@ -20,12 +20,20 @@
 //   POST /v1/sync/vms                     backend-only Cloud machine list
 //                                         publication ({teamId, ops}); the
 //                                         DO broadcasts `vms` sync deltas
+//   GET  /releases/v1/socket?feed=<id>    PUBLIC release push WebSocket: the
+//                                         newest build of one allowlisted
+//                                         appcast, then one frame per new build
+//   POST /releases/v1/poke?feed=<id>      PUBLIC: re-read that appcast (coalesced)
+//   GET  /releases/v1/latest?feed=<id>    PUBLIC: the current release frame
+//   cron (every minute)                   pokes every release feed (self-heal)
 //
 // Auth on every /v1 route: `Authorization: Bearer <Stack access token>` plus
 // optional `X-Cmux-Team-Id` / `?teamId=` team scoping, verified in auth.ts the
 // same way web/app/api verifies native callers. The worker resolves the team,
 // derives the per-team Durable Object from the VERIFIED team id, and forwards;
-// the DO never sees unauthenticated input.
+// the DO never sees unauthenticated input. The /releases/v1 routes are the one
+// exception: public, carrying only what the public appcasts already show
+// (releaseFeedRoute.ts).
 
 import {
   bearerToken,
@@ -39,7 +47,7 @@ import {
 } from "./auth";
 import { MAX_SUBSCRIBE_AGE_MS, TeamPresence } from "./do";
 import { AccountControlPlane, type ControlPlaneEnv } from "./controlPlaneDo";
-import { parseRevocationRequest } from "./controlPlane";
+import { MAX_CONTROL_SOCKET_AGE_MS, parseRevocationRequest } from "./controlPlane";
 import {
   isConnectivityPublisherAuthorized,
   isVmsPublisherAuthorized,
@@ -64,13 +72,16 @@ import { captureSentryException } from "./sentry";
 import { rateLimitedJson } from "./retryAfterResponse";
 import { WorkspacePresence } from "./workspacePresenceDo";
 import { workspacePresenceRoute } from "./workspacePresenceRoute";
+import { ReleaseFeed } from "./releaseFeedDo";
+import { RELEASE_ROUTE_PREFIX, pokeAllReleaseFeeds, releaseFeedRoute } from "./releaseFeedRoute";
 
-export { TeamPresence, AccountControlPlane, WorkspacePresence };
+export { TeamPresence, AccountControlPlane, WorkspacePresence, ReleaseFeed };
 
 export interface Env extends AuthEnv, ControlPlaneEnv {
   TEAM_PRESENCE: DurableObjectNamespace<TeamPresence>;
   ACCOUNT_CONTROL_PLANE: DurableObjectNamespace<AccountControlPlane>;
   WORKSPACE_PRESENCE: DurableObjectNamespace<WorkspacePresence>;
+  RELEASE_FEED: DurableObjectNamespace<ReleaseFeed>;
   CONNECTIVITY_INVALIDATION_SECRET?: string;
   /** Service secret for `POST /v1/sync/vms`; must equal the web backend's
    * `CMUX_PRESENCE_VMS_PUBLISHER_SECRET`. */
@@ -127,6 +138,10 @@ const worker = {
       return json({ ok: true, service: "cmux-presence" });
     }
 
+    if (url.pathname.startsWith(RELEASE_ROUTE_PREFIX)) {
+      return releaseFeedRoute(request, env);
+    }
+
     if (url.pathname === "/v1/workspace-presence") {
       return workspacePresenceRoute(request, env);
     }
@@ -152,10 +167,9 @@ const worker = {
       // Account control plane: one WebSocket carrying revisioned facts
       // (directory, hint updates, relay passes). Auth is checked on the
       // WebSocket upgrade here, and the DO is derived from the VERIFIED user
-      // id. The socket itself is long-lived; hibernation controls DO memory,
-      // not the WebSocket lifetime. The DO additionally
-      // keeps the connection's own bearer (already on the forwarded headers)
-      // for its upstream broker proxy calls — never its own credentials.
+      // id. The worker forwards the verified token's expiry, capped at 15
+      // minutes, so the DO can end the socket and require a fresh upgrade.
+      // The DO keeps only this connection's bearer for upstream broker calls.
       if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405);
       if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
         return json({ error: "websocket_required" }, 400);
@@ -167,8 +181,15 @@ const worker = {
       // The socket mints relay credentials: never from a cached success.
       const user = await verifyRequest(request, env, { fresh: true });
       if (!user) return unauthorized();
+      const token = bearerToken(request);
+      const expiresAt = cacheDeadline(
+        Date.now(),
+        token ? tokenExpiryMs(token) : null,
+        MAX_CONTROL_SOCKET_AGE_MS,
+      );
       const headers = new Headers(request.headers);
       headers.set("x-control-account-id", user.id);
+      headers.set("x-control-expires-at", String(Math.floor(expiresAt)));
       const stub = env.ACCOUNT_CONTROL_PLANE.get(
         env.ACCOUNT_CONTROL_PLANE.idFromName(`control:user:${user.id}`),
       );
@@ -456,5 +477,11 @@ export default {
       });
       return json({ error: "internal_error" }, 500);
     }
+  },
+
+  // The minute cron (wrangler.toml [triggers]): each tick pokes every release
+  // feed once and ends; the feed objects coalesce it with publisher pokes.
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(pokeAllReleaseFeeds(env));
   },
 } satisfies ExportedHandler<Env>;

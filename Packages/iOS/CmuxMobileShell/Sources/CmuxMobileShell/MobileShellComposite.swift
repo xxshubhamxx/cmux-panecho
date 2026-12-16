@@ -55,7 +55,7 @@ public final class MobileShellComposite: MobileTerminalOutputSinking {
                     "notification.dismissed", "notification.badge", "notification.feed.changed",
                     "feed.changed",
                     "phone_push.status.changed", "caffeine.status.changed",
-                    "mobile.compatible_tags.changed",
+                    "mobile.compatible_tags.changed", "mobile.host.capabilities.changed",
                     "browser.frame", "browser.state", "browser.closed", "browser.dialog", "browser.dialog.resolved",
                     "simulator.frame", "simulator.state", "simulator.closed",
                 ]
@@ -67,7 +67,7 @@ public final class MobileShellComposite: MobileTerminalOutputSinking {
                     "notification.dismissed", "notification.badge", "notification.feed.changed",
                     "feed.changed",
                     "phone_push.status.changed", "caffeine.status.changed",
-                    "mobile.compatible_tags.changed",
+                    "mobile.compatible_tags.changed", "mobile.host.capabilities.changed",
                     "browser.frame", "browser.state", "browser.closed", "browser.dialog", "browser.dialog.resolved",
                     "simulator.frame", "simulator.state", "simulator.closed",
                 ]
@@ -79,7 +79,7 @@ public final class MobileShellComposite: MobileTerminalOutputSinking {
                     "notification.dismissed", "notification.badge", "notification.feed.changed",
                     "feed.changed",
                     "phone_push.status.changed", "caffeine.status.changed",
-                    "mobile.compatible_tags.changed",
+                    "mobile.compatible_tags.changed", "mobile.host.capabilities.changed",
                     "browser.frame", "browser.state", "browser.closed", "browser.dialog", "browser.dialog.resolved",
                     "simulator.frame", "simulator.state", "simulator.closed",
                 ]
@@ -180,6 +180,14 @@ public final class MobileShellComposite: MobileTerminalOutputSinking {
     /// Short background dwells usually preserve the event stream; beyond this,
     /// the liveness watchdog and normal foreground resync own catch-up.
     static let foregroundResyncShortBackgroundThreshold: TimeInterval = 30
+    /// After a background dwell this long the Mac has likely idled out the
+    /// session while the phone was suspended. The phone's native connection
+    /// can still read open (its monotonic timers pause while the device
+    /// sleeps), so a confirmed unanswered foreground probe is treated as a
+    /// dead session and redialed instead of retained.
+    static let foregroundProbeSilenceIsDeadAfterBackground: TimeInterval = 30
+    /// Grace before a long-background foreground probe shows Reconnecting.
+    static let foregroundProbeIndicatorGrace: Duration = .milliseconds(400)
 
     public private(set) var isSignedIn: Bool {
         didSet {
@@ -382,6 +390,14 @@ public final class MobileShellComposite: MobileTerminalOutputSinking {
     /// resumes) degrades into a bounded failure with a scheduled retry
     /// instead of an owner that silently coalesces every later trigger.
     var connectionRecoveryAttemptDeadlineTask: Task<Void, Never>?
+    /// Reveals a long-background foreground probe as Reconnecting once its
+    /// grace elapses, so a fast healthy answer never flashes the indicator.
+    var foregroundProbeIndicatorTask: Task<Void, Never>?
+    /// Clock for the foreground probe grace; tests advance it without wall-time waits.
+    @ObservationIgnored let foregroundProbeIndicatorClock: any Clock<Duration>
+    /// The probing attempt that owns the pending or visible indicator.
+    var foregroundProbeIndicatorAttemptID: UUID?
+    var foregroundProbeIndicatorIsVisible = false
     var lastPresenceReconnectEvidence: (
         scope: MobileShellScopeSnapshot,
         instances: [MobilePresenceReconnectEvidence]
@@ -1523,9 +1539,9 @@ public final class MobileShellComposite: MobileTerminalOutputSinking {
     /// SSH computers (hosts, keys, live sessions). Local to this device and
     /// independent of the cmux account. See `MobileShellComposite+SSHComputers.swift`.
     public let sshComputers: MobileSSHComputers
-    /// The "On iPhone" browser network per paired Mac, keyed by Mac device
-    /// id. See `MobileShellComposite+MacBrowserTunnel.swift`.
-    @ObservationIgnored var macBrowserNetworks: [String: MobileMacBrowserNetwork] = [:]
+    /// The "On iPhone" browser network per paired Mac instance, keyed by device
+    /// id and instance tag. See `MobileShellComposite+MacBrowserTunnel.swift`.
+    @ObservationIgnored var macBrowserNetworks: [MacPairingKey: MobileMacBrowserNetwork] = [:]
     @ObservationIgnored var notificationFeedSnapshotsByMac: [String: NotificationFeedMacSnapshot] = [:]
     @ObservationIgnored var notificationFeedKnownRevisionsByMac: [String: Int] = [:]
     @ObservationIgnored var notificationFeedSuccessfulMacIDs: Set<String> = []
@@ -2031,6 +2047,7 @@ public final class MobileShellComposite: MobileTerminalOutputSinking {
         workspaceChangesHintDismissalStore: MobileWorkspaceChangesHintDismissalStore = MobileWorkspaceChangesHintDismissalStore(),
         workspaceChangesSchedulingClock: any Clock<Duration> = ContinuousClock(),
         controlPlaneSchedulingClock: any Clock<Duration> = ContinuousClock(),
+        foregroundProbeIndicatorClock: any Clock<Duration> = ContinuousClock(),
         connectionHandoffDrainTimeoutNanoseconds: UInt64 = 3_000_000_000,
         terminalInputAckResubscribeClock: any Clock<Duration> = ContinuousClock(),
         taskTemplateStore: (any MobileTaskTemplateStoring)? = nil,
@@ -2060,6 +2077,7 @@ public final class MobileShellComposite: MobileTerminalOutputSinking {
         self.workspaceChangesHintDismissalStore = workspaceChangesHintDismissalStore
         self.workspaceChangesSchedulingClock = workspaceChangesSchedulingClock
         self.controlPlaneSchedulingClock = controlPlaneSchedulingClock
+        self.foregroundProbeIndicatorClock = foregroundProbeIndicatorClock
         self.connectionHandoffDrainTimeoutNanoseconds =
             connectionHandoffDrainTimeoutNanoseconds
         self.terminalInputAckResubscribeClock = terminalInputAckResubscribeClock
@@ -14764,6 +14782,11 @@ public final class MobileShellComposite: MobileTerminalOutputSinking {
                     )
                 } else if event.topic == "mobile.compatible_tags.changed" {
                     await self.handleCompatibleMacTagsChangedEvent(event)
+                } else if event.topic == "mobile.host.capabilities.changed" {
+                    await self.refreshForegroundHostCapabilities(
+                        client: client,
+                        generation: listenerConnectionGeneration
+                    )
                 } else if event.topic == "browser.frame" {
                     self.handleMobileBrowserFrameEvent(event)
                 } else if event.topic == "browser.state" {
@@ -14839,6 +14862,38 @@ public final class MobileShellComposite: MobileTerminalOutputSinking {
             return
         }
         phonePushMacStatus = status.phonePush
+    }
+
+    /// Refreshes the capability snapshot after the Mac changes a runtime
+    /// feature gate while this connection remains open. The event is only an
+    /// invalidation; the authenticated status response remains authoritative.
+    private func refreshForegroundHostCapabilities(
+        client: MobileCoreRPCClient,
+        generation: UUID
+    ) async {
+        guard isCurrentRemoteConnection(
+            client: client,
+            generation: generation
+        ) else { return }
+        do {
+            let data = try await client.sendRequest(
+                MobileCoreRPCClient.requestData(method: "mobile.host.status", params: [:]),
+                timeoutNanoseconds: Self.terminalOutputCapabilityTimeoutNanoseconds
+            )
+            guard isCurrentRemoteConnection(client: client, generation: generation),
+                  let status = try? MobileHostStatusResponse.decode(data) else { return }
+            let capabilities = Set(status.capabilities)
+            supportedHostCapabilities = capabilities
+            updateForegroundWorkspaceActionCapabilities()
+            refreshMacUpdateHint(
+                capabilities: capabilities,
+                statusMacAppVersion: status.macAppVersion,
+                macDeviceID: status.macDeviceID ?? activeTicket?.macDeviceID
+            )
+        } catch {
+            guard isCurrentRemoteConnection(client: client, generation: generation) else { return }
+            _ = disconnectForAuthorizationFailureIfNeeded(error)
+        }
     }
 
     /// Applies one or more Mac-owned phone-forwarding settings over the current

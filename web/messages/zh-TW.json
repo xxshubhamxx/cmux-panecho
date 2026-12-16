@@ -14,6 +14,31 @@
     "benefitSuperpowers": "規劃、TDD、子代理與審查"
   },
   "vmErrors": {
+    "allocationUnavailable": {
+      "title": "Cloud VM 請求已延遲",
+      "message": "Cloud VM 配置暫時無法使用。",
+      "action": "請等待一分鐘，然後使用相同的冪等鍵重試。"
+    },
+    "snapshotIdempotencyRequired": {
+      "title": "快照請求需要重試鍵",
+      "message": "Cloud VM 快照需要冪等鍵。",
+      "action": "請使用不超過 128 個字元的固定 Idempotency-Key 重試。"
+    },
+    "snapshotInProgress": {
+      "title": "快照仍在進行中",
+      "message": "此 Cloud VM 上使用此冪等金鑰的快照仍在執行。",
+      "action": "請等待第一個快照完成，再使用相同的冪等金鑰重試。"
+    },
+    "snapshotIdempotencyConflict": {
+      "title": "快照重試金鑰已被使用",
+      "message": "此冪等金鑰已用於此 Cloud VM 上的另一個快照要求。",
+      "action": "對使用其他名稱的快照使用新的冪等金鑰。"
+    },
+    "snapshotQuota": {
+      "title": "已達快照上限",
+      "message": "此 Cloud VM 已達快照上限。",
+      "action": "請刪除一個現有快照，然後使用相同的冪等鍵重試。"
+    },
     "guestInstall": {
       "title": "Cloud VM 設定未完成",
       "reason": "Cloud VM 的來賓環境設定未完成。",
@@ -54,6 +79,11 @@
       "title": "機器忙碌中",
       "message": "這台機器正在啟動、暫停或未執行，因此現在無法執行此操作。",
       "action": "請稍候再試。用 cmux vm ls 查看機器狀態；如果已暫停，請先繼續執行它。"
+    },
+    "hostRecovery": {
+      "title": "正在復原機器所在的主機",
+      "message": "這台機器的磁碟位於一台正在復原的 Cloud 主機上，因此暫時無法啟動。它的檔案會被保留。",
+      "action": "請過幾分鐘再試。不要刪除或重新建立這台機器：它的磁碟會被保留，並隨機器一起恢復。如果一小時後仍無法啟動，請附上追蹤 ID 聯絡支援團隊。"
     },
     "networkRuleCapacity": {
       "title": "網路規則已達上限",
@@ -105,14 +135,14 @@
       "action": "cmux vm new --size {max}g"
     },
     "goLimit": {
-      "savedMessage": "Go 最多儲存兩台 VM，包括正在執行的 VM。",
+      "savedMessage": "Plus: 共可儲存 1 台 VM，包含已暫停的機器",
       "savedAction": "cmux vm ls\ncmux vm rm <id>\ncmux billing checkout --plan pro",
-      "activeMessage": "Go 同時可執行一台 VM。",
+      "activeMessage": "Plus: 1 台 Cloud VM",
       "activeAction": "cmux vm pause <id>\ncmux billing checkout --plan pro",
-      "hoursMessage": "Go 本月的 40 VM 小時已用完。儲存的 VM 可在下一個計費週期開始後繼續使用。",
+      "hoursMessage": "Plus: 無每月時數上限",
       "hoursAction": "cmux billing checkout --plan pro",
-      "shapeMessage": "Go 支援 2 vCPU、4 GiB 記憶體和 16 GiB 磁碟。",
-      "shapeAction": "cmux vm new --size 4g\ncmux billing checkout --plan pro"
+      "shapeMessage": "Plus: 2–8 vCPU · 4–16 GiB RAM · 16–128 GiB disk",
+      "shapeAction": "cmux vm new --size 8g\ncmux billing checkout --plan max"
     },
     "planBudget": {
       "computeTitle": "{plan} 運算額度已用完",
@@ -132,7 +162,7 @@
       "action": "暫停或刪除一台 VM。"
     },
     "activeLimit": {
-      "counted": "目前計入：{machines}。已暫停的機器不計入。",
+      "counted": "目前計入：{machines}。已暫停的機器也計入上限。",
       "provisioning": "{name}（正在佈建）",
       "separator": "、"
     }
@@ -174,7 +204,10 @@
     "signupPendingBody": "如果你已有帳戶，請使用之前的方法登入。如果你剛建立帳戶，請在登入前驗證電子郵件。",
     "genericTitle": "無法完成登入",
     "genericBody": "請重試。如果問題仍然存在，請聯絡支援。",
-    "backToSignIn": "返回登入"
+    "backToSignIn": "返回登入",
+    "chatgptLinkTitle": "登入一次以連結 ChatGPT",
+    "chatgptLinkBody": "此電子郵件已有 cmux 帳戶。請使用先前的方式登入，ChatGPT 將連結到該帳戶。",
+    "chatgptEmailUnverifiedBody": "你的 ChatGPT 帳戶電子郵件尚未驗證。請在 OpenAI 完成驗證，或改用其他方式登入。"
   },
   "cloudPublicationAccess": {
     "title": "你沒有存取權限",
@@ -186,7 +219,8 @@
     "footer": "存取權限由 cmux 管理。"
   },
   "common": {
-    "downloadForMac": "下載 Mac 版",
+    "downloadAccessibleName": "下載 Mac 版",
+    "download": "下載",
     "viewOnGitHub": "在 GitHub 上查看",
     "closeMenu": "關閉選單",
     "openMenu": "開啟選單",
@@ -195,6 +229,7 @@
     "readTheDocs": "閱讀文件",
     "viewChangelog": "查看更新日誌",
     "otherPlatforms": "其他平台",
+    "otherBuilds": "其他版本：",
     "copyCode": "複製程式碼",
     "copied": "已複製"
   },
@@ -204,7 +239,9 @@
     "changelog": "更新日誌",
     "community": "社群",
     "jobs": "職缺",
-    "github": "GitHub"
+    "github": "GitHub",
+    "classicDocs": "經典版文件",
+    "tryV2": "試用 cmux NEXT<description>，下一代 cmux</description>"
   },
   "footer": {
     "product": "產品",
@@ -347,6 +384,8 @@
     "typingCodingAgents": "程式 agent",
     "typingMultitasking": "多工處理",
     "subtitle": "基於 Ghostty 構建的免費開源原生 macOS 終端。支援垂直分頁、代理需要注意時的通知環、分割窗格，以及用於可程式化的 <cliLink>CLI</cliLink>。",
+    "nextCallout": "新推出：試用 <link>cmux NEXT</link>，下一代 cmux。",
+    "tryV2Callout": "試用 <link>cmux v2</link>",
     "features": "功能",
     "faq": "常見問題",
     "communitySection": "社群",
@@ -397,13 +436,13 @@
     "faqCustomizeQ": "可以自訂 cmux 嗎？",
     "faqCustomizeA": "可以。終端機渲染使用你的 Ghostty 設定，因此主題、字型、色彩和游標會直接沿用。cmux 本身的設定位於 <path>~/.config/cmux/cmux.json</path>，用於控制側邊欄、分頁列、分割窗格和行為，每個<shortcutsLink>鍵盤快捷鍵</shortcutsLink>都可編輯。請參閱<link>設定</link>。",
     "faqIosQ": "有 iOS 應用程式嗎？",
-    "faqIosA": "有，目前是 beta 版。在 Mobile Connect 視窗中將你的 iPhone 與 Mac 配對，即可從手機連接到你的終端機，並可選擇轉發終端機通知。它透過 TestFlight 以 cmux BETA 的形式發布。<foundersLink>cmux Founders Edition</foundersLink> 包含搶先存取權限。",
+    "faqIosA": "有，目前是 beta 版。在 Mobile Connect 視窗中將你的 iPhone 與 Mac 配對，即可從手機連接到你的終端機，並可選擇轉發終端機通知。它透過 TestFlight 以 cmux BETA 的形式發布。<proLink>cmux Pro</proLink> 包含搶先存取權限。",
     "faqSkillsQ": "cmux 有 skills 嗎？",
     "faqSkillsA": "有。skills 是可重複使用的工作流程，你可以把它交給任何在 cmux 中執行的 agent，用於 CLI 控制、工作區自動化、設定和瀏覽器介面等情境。在 <skillsLink>cmux-skills</skillsLink> 瀏覽開放的集合，或閱讀 <link>skills 文件</link>。",
     "faqBrowserQ": "內建瀏覽器能做什麼？",
     "faqBrowserA": "cmux 可以在終端機旁分割一個真正的瀏覽器窗格，而且完全可程式化：導覽、對 DOM 截照、點擊、輸入、執行 JavaScript，以及透過同一個 socket API 讀取主控台和網路活動。agent 用它來驗證自己的 web 變更，無需離開 cmux。請參閱<link>瀏覽器自動化</link>。",
     "faqSupportQ": "我該如何支持 cmux？",
-    "faqSupportA": "cmux 免費且開源，而且永遠都會如此。如果你想支持開發並搶先體驗後續內容，包括 cmux AI、iOS 應用程式和 Cloud VMs，請了解 <foundersLink>cmux Founders Edition</foundersLink>。",
+    "faqSupportA": "cmux 免費且開源，而且永遠都會如此。如果你想支持開發並搶先體驗後續內容，包括 cmux AI、iOS 應用程式和 Cloud VMs，請了解 <proLink>cmux Pro</proLink>。",
     "faqFeatureQ": "我有功能請求或發現了一個 bug",
     "faqFeatureA": "我們很想聽到你的回饋。在 GitHub 上提交一個 <issuesLink>issue</issuesLink> 或 <prLink>pull request</prLink>，或者 <mailLink>寄電子郵件給我們</mailLink>。"
   },
@@ -484,7 +523,18 @@
         "grantedBody": "cmux 團隊已授予 {team} Team 存取權限，沒有需要管理的訂閱。",
         "seatsUsed": "已使用 {members}/{seats}",
         "overSeat": "{team} 有 {members} 位成員和 {seats} 個付費席次。席次數會跟隨成員數，訂閱會自動更新。",
-        "addSeats": "新增席次"
+        "addSeats": "新增席次",
+        "enterprise": {
+          "current": "目前方案",
+          "body": "{team} 正在使用與 cmux 團隊議定的客製方案。如需變更，請聯絡 cmux 團隊。",
+          "price": "價格",
+          "perMonth": "{amount}/月",
+          "machines": "雲端機器",
+          "pool": "共用 vCPU / 記憶體",
+          "largest": "最大機器",
+          "size": "{vcpus} vCPU / {gb} GB",
+          "noLimit": "無限制"
+        }
       },
       "teamList": {
         "heading": "帳單範圍",
@@ -524,11 +574,14 @@
         "unavailable": {
           "cancelScheduled": "請先恢復方案再進行變更。",
           "granted": "由 cmux 授予，沒有可變更的項目。",
+          "grantedNoCancel": "由 cmux 授予，因此沒有可取消的項目。",
+          "paymentFailed": "變更方案前，請先更新付款方式。",
+          "foundersLifetime": "Founder's Edition 永久包含 Pro。",
           "adminOnly": "只有團隊管理員可以變更方案。"
         },
         "names": {
           "free": "Free",
-          "go": "Go",
+          "go": "Plus",
           "pro": "Pro",
           "max": "Max",
           "team": "Team"
@@ -540,9 +593,10 @@
             "本機工作階段紀錄"
           ],
           "go": [
-            "1 台執行中的 Cloud VM",
-            "每月 40 VM 小時",
-            "2 台已儲存的 VM"
+            "共可儲存 1 台 VM，包含已暫停的機器",
+            "2–8 vCPU · 4–16 GiB 記憶體 · 16–128 GiB 磁碟",
+            "社群支援",
+            "無每月時數上限"
           ],
           "pro": [
             "在 Cloud VM 上執行雲端代理",
@@ -566,6 +620,7 @@
       "change": {
         "title": "切換至 {plan}？",
         "upgradeBody": "{plan} 立即生效。今天為本計費週期的剩餘時間支付 {amount}。自 {date} 起，每月支付 {price}。",
+        "upgradeBodyYearly": "{plan} 立即生效。今天為本計費週期的剩餘時間支付 {amount}。自 {date} 起，每年支付 {price}。",
         "downgradeBody": "{plan} 立即生效。目前方案未使用的部分 {credit} 會抵扣後續帳單。{date} 的下一張帳單為 {amount}。",
         "confirm": "切換至 {plan}",
         "keep": "保留目前方案",
@@ -578,6 +633,8 @@
         "title": "取消 {plan}？",
         "body": "你可以使用 {plan} 至 {date}。之後你將失去：",
         "bodyNoDate": "你可以使用 {plan} 至本計費週期結束。之後你將失去：",
+        "foundersBody": "你的 {plan} 訂閱將於 {date} 結束。之後你將使用 Founder's Edition 永久包含的 Pro。",
+        "foundersBodyNoDate": "你的 {plan} 訂閱將在本計費週期結束時結束。之後你將使用 Founder's Edition 永久包含的 Pro。",
         "reasonLabel": "為什麼取消？（選填）",
         "otherPlaceholder": "告訴我們更多（選填）",
         "confirm": "取消方案",
@@ -604,6 +661,12 @@
         "title": "透過 App Store 計費",
         "body": "你的方案是在 cmux iPhone App 中購買，由 Apple 計費。請在 App Store 訂閱中變更或取消。",
         "manage": "在 App Store 中管理"
+      },
+      "go": {
+        "name": "cmux Plus",
+        "activeBody": "你的 Plus 方案將於 {date} 續訂。",
+        "pendingBody": "你的 Plus 方案將於 {date} 結束。",
+        "monthlyPrice": "${amount}/月"
       }
     },
     "mobileDevices": {
@@ -927,7 +990,12 @@
         "deleteConfirmBody": "此操作無法復原，將刪除與你帳號相關的所有資料。",
         "deleteAcknowledge": "我了解我的帳號及其資料將被永久刪除。",
         "deleteConfirm": "刪除帳號",
-        "deleteError": "無法刪除帳號，請再試一次。"
+        "deleteError": "無法刪除帳號，請再試一次。",
+        "deleteErrorPending": "你的帳號正在刪除中。請稍後再試。",
+        "deleteErrorRetryable": "無法完成帳號刪除。請檢查網路連線後再試一次。",
+        "deleteAppStoreTitle": "你的 App Store 訂閱將繼續續訂",
+        "deleteAppStoreBody": "刪除 cmux 帳號不會取消你的 App Store 訂閱。在你於 App Store 中取消之前，Apple 會繼續向你收費。",
+        "deleteAppStoreManage": "在 App Store 中管理訂閱"
       }
     },
     "teams": {
@@ -938,7 +1006,7 @@
       },
       "plan": {
         "free": "免費",
-        "go": "Go",
+        "go": "Plus",
         "pro": "Pro",
         "max": "Max",
         "team": "Team"
@@ -1205,7 +1273,10 @@
           "failed": "失敗",
           "paused": "已暫停",
           "destroyed": "已刪除"
-        }
+        },
+        "wake": "喚醒",
+        "waking": "正在喚醒…",
+        "wakeError": "無法喚醒這台機器。請再試一次。"
       },
       "network": {
         "open": "網路",
@@ -2175,6 +2246,7 @@
           "canonicalAgentScratch": "Use a cmux-owned scratch directory for native agent panels, organized per session."
         },
         "app": {
+          "equalizeSplitsOnDividerDoubleClick": "啟用後，按兩下窗格分隔線會將其所在列或欄的窗格調整為相同大小。其他列和欄維持原有大小。",
           "confirmQuit": "控制 cmux 在退出前何時要求確認。無論此設定為何，DEV 建置都會立即退出。舊的 app.warnBeforeQuit 仍會作為布林後備值接受。",
           "windowTitleTemplate": "可選的 NSWindow 標題範本。留空會保留 cmux 既有的預設標題行為，包括回退到目前目錄。支援的預留位置：'{windowId}'、'{windowToken}'、'{activeWorkspace}'、'{activeDirectory}'、'{defaultTitle}'、'{appName}'。",
           "devWindowDisplay": "僅在 DEBUG 建置中開啟新視窗時使用的顯示器名稱。空值會使用系統預設值。",
@@ -2252,12 +2324,20 @@
           "currentLineHighlight": "在沒有選取任何內容時，為游標所在的那一列上色。",
           "tabWidth": "一個定位點所佔的欄數。縮排參考線使用相同的間距。"
         },
+        "actions": "供命令面板、快捷鍵、分頁列按鈕和加號按鈕選單使用的可重複使用操作。支援 builtin、command、agent、workspaceCommand、workspace、setting、settingPreset 和 text。text 操作會向目前聚焦的終端機貼上文字並保留換行；submit: true 會按下 Enter。設定操作需要全域設定。",
         "remoteTmux": {
           "beta": {
             "newWorkspaceOnHost": {
               "enabled": "選取遠端 tmux 工作區後，「新增工作區」會在該工作區的主機上啟動 tmux 工作階段。"
             }
           }
+        },
+        "chief": {
+          "description": "Chief（首頁代理）：是否顯示，以及使用的執行框架、模型和推理強度。",
+          "enabled": "顯示首頁列和 Chief 入口。設為 false 時，會隱藏首頁列、打開 Chief 快捷鍵、選單項目和命令面板項目。",
+          "harness": "Chief 使用的代理執行框架：claude（Claude Code）或 codex（Codex）。",
+          "model": "傳遞給執行框架的模型。留空則使用執行框架的預設值。",
+          "effort": "傳遞給執行框架的推理強度，例如 low、medium 或 high。留空則使用執行框架的預設值。"
         }
       },
       "exampleMarkdownFontSize": "Default body font size (points) for newly opened markdown viewers.",
@@ -2899,7 +2979,7 @@
       "intro": "cmux iOS 應用程式是你 Mac 的配套應用程式。將 iPhone 或 iPad 與執行 cmux 的 Mac 配對，即可從手機連線到你的終端，並可選擇轉發終端通知。",
       "betaNote": "iOS 應用程式處於測試版階段。它透過 TestFlight 以 cmux BETA 的形式發布。",
       "accessTitle": "取得存取權限",
-      "accessDesc": "該應用程式透過 TestFlight 發布。<foundersLink>cmux Founders Edition</foundersLink> 包含搶先存取權限，以及其他早期功能。",
+      "accessDesc": "該應用程式透過 TestFlight 發布。<proLink>cmux Pro</proLink> 包含搶先存取權限，以及其他早期功能。",
       "prereqTitle": "先決條件",
       "prereqIntro": "開始之前，你需要：",
       "prereq1": "一台執行 cmux 並已登入的 Mac。",
@@ -2929,10 +3009,10 @@
       "enterpriseDesc": "如需自架或氣隙隔離部署，請聯絡 <link>founders@cmux.com</link>。"
     },
     "cloudOverview": {
-      "title": "cmux Cloud",
-      "metaTitle": "cmux Cloud",
-      "metaDescription": "在 cmux 中執行持久的 Linux 雲端機器，即使闔上 Mac，程式設計代理仍會在雲端持續工作，並可從任何 Mac 重新連線。",
-      "intro": "cmux Cloud 為你提供雲端上的持久 Linux 機器，並以一般 cmux 工作區的形式開啟。關閉窗格、網路中斷或闔上筆電時，終端機都會繼續執行，因此程式設計代理可以持續工作，你也能從任何已登入的 Mac 重新連線。",
+      "title": "cmux Cloud 快速入門",
+      "metaTitle": "cmux Cloud 快速入門",
+      "metaDescription": "開始使用 cmux NEXT Cloud：登入、建立 Linux 機器、開啟終端機和桌面、暫停或恢復，以及刪除機器。",
+      "intro": "在 Linux Cloud 機器上執行工具，在 Mac 上使用應用程式。本指南使用已於 2026-10-29 驗證的 cmux NEXT 指令。舊版使用不同的 CLI。",
       "betaNote": "cmux Cloud 目前為搶先體驗階段，除非你的組織將其停用，否則皆可使用。若要使用，請啟用 Settings › Beta Features › Cloud Machines。",
       "whatTitle": "什麼是機器",
       "whatDesc": "機器是一台屬於你或你團隊的持久雲端電腦。它會保留檔案、已安裝的工具和執行中的終端機。請把它當成長期使用的機器，而不是用完即丟的資源：需要的工具只要安裝一次，之後隨時回來繼續使用。",
@@ -2958,12 +3038,27 @@
       "cliIntroDesc": "cmux vm 和 cmux cloud 是同一個指令。不帶子指令執行 cmux vm 會列出你的機器。每個子指令都有不需應用程式即可使用的 --help 頁面，cmux vm guide 會輸出完整的 Markdown 指南。為任何子指令加上 --json 即可取得機器可讀的輸出。",
       "baseTitle": "你的基礎機器",
       "baseDesc": "每個帳號都有一台釘選的基礎機器。cmux vm base 會開啟它，並在第一次使用時建立它。cmux vm base reset 會建立一台新的基礎機器並保留舊機器，因此不會意外遺失檔案。",
-      "nextTitle": "後續步驟",
+      "nextTitle": "cmux Cloud 快速入門",
       "nextMachines": "機器：規格、方案、調整規格、暫停、快照和刪除。",
       "nextWorkspaces": "工作區與代理：持久終端機、代理、通知以及預先安裝的內容。",
       "nextNetworking": "檔案與網路：上傳檔案、環境變數、連接埠、桌面和公開 URL。",
-      "nextCli": "Cloud CLI 參考：所有 cmux vm 子指令。",
-      "nextTroubleshooting": "安全性與疑難排解：存取機制以及常見錯誤的解決方法。"
+      "nextCli": "Cloud CLI 參考：NEXT 提供的動作、機密和交接指令。",
+      "nextTroubleshooting": "Cloud 疑難排解",
+      "nextIntro": "在 Linux Cloud 機器上執行工具，在 Mac 上使用應用程式。本指南使用已於 2026-10-29 驗證的 cmux NEXT 指令。舊版使用不同的 CLI。",
+      "nextSignIn": "1. 登入",
+      "nextSignInBody": "在 Mac 上保持 cmux NEXT 開啟。執行此指令，在瀏覽器中完成登入，然後查看機器清單。",
+      "nextCreate": "2. 建立機器",
+      "nextCreateBody": "medium 機器配備 4 個 CPU、8 GB 記憶體和 32 GB 磁碟，包含 claude、codex、gh、git、node、bun 和 python3。各工具的登入與 cmux 登入相互獨立。",
+      "nextPending": "建立作業可能在 30 秒後傳回 pending: true，並在背景繼續。再次建立前請先查看 list-machines。將傳回的 target（{machineTarget}）複製到下方指令中；即使只有一台機器，大多數機器指令也需要指定它。",
+      "nextTerminal": "3. 開啟終端機",
+      "nextTerminalBody": "使用 --focus 在視窗中顯示終端機。未指定時，工作區會在背景開啟。在此終端機中執行 gh auth login、複製儲存庫並啟動 claude 或 codex。使用 2026-10-29 檢查的映像檔建立的機器尚不支援原生代理聊天分頁。",
+      "nextDesktop": "4. 開啟桌面",
+      "nextDesktopBody": "這會在 noVNC 瀏覽器分頁中開啟機器桌面。指令會在頁面載入完成前傳回。",
+      "nextPause": "5. 暫停與恢復",
+      "nextPauseBody": "完成工作後請手動暫停機器；磁碟會保留。閒置時自動暫停尚無法使用。再次需要時恢復機器即可。",
+      "nextDelete": "6. 完成後刪除",
+      "nextDeleteBody": "刪除作業會移除機器及其所有內容。請先將需要保留的工作儲存到其他位置。指令會在刪除完成前傳回；之後請透過 list-machines 確認。",
+      "nextReference": "Cloud CLI 參考"
     },
     "cloudMachines": {
       "title": "雲端機器",
@@ -2987,9 +3082,9 @@
       "limitsTitle": "方案限制",
       "limitsDesc": "你的使用中機器共用同一個 vCPU 和記憶體資源池。你可以執行一台大機器，也可以執行幾台小機器。已暫停的機器不會占用資源池。磁碟按每台機器個別設定，不計入資源池。",
       "limitsFree": "免費帳號無法建立機器。",
-      "limitsPaid": "Pro 和 Founder's Edition 帳號最多可擁有 5 台使用中的機器，共用 20 個 vCPU 和 40 GB 記憶體。正在執行或正在啟動的機器即為使用中的機器。",
-      "limitsTeam": "Team 帳號每個付費席位最多可擁有 5 台使用中的機器。每個付費席位會為團隊資源池增加 20 個 vCPU 和 40 GB 記憶體。",
-      "limitsMax": "Max 帳號最多可擁有 5 台使用中的機器，共用 80 個 vCPU 和 160 GB 記憶體。單台 Max 機器最多可使用 64 GB 和 32 個 vCPU，包含 24 GB / 12 vCPU 與 32 GB / 16 vCPU 規格；Pro 和 Team 的上限為 16 GB 和 8 個 vCPU。",
+      "limitsPaid": "Pro 和 Founder's Edition 帳號最多可擁有 5 台機器（包含已暫停的機器），共用 20 個 vCPU 和 40 GB 記憶體。",
+      "limitsTeam": "Team 帳號每個付費席位最多可擁有 5 台機器（包含已暫停的機器）。每個付費席位會為團隊資源池增加 20 個 vCPU 和 40 GB 記憶體。",
+      "limitsMax": "Max 帳號最多可擁有 5 台機器（包含已暫停的機器），共用 80 個 vCPU 和 160 GB 記憶體。單台 Max 機器最多可使用 64 GB 和 32 個 vCPU，包含 24 GB / 12 vCPU 與 32 GB / 16 vCPU 規格；Pro 和 Team 的上限為 16 GB 和 8 個 vCPU。",
       "limitsPoolFull": "如果新建、恢復、擴充或分叉的機器會超出資源池，cmux 會拒絕該請求，並顯示資源池的已用量。暫停或刪除一台機器以釋出資源，或升級到 Max。",
       "limitsPricing": "目前的價格請參閱定價頁面。不依用量計費，也沒有超額費用。",
       "agentUpdatesTitle": "讓程式碼代理保持最新",
@@ -2999,7 +3094,7 @@
       "agentUpdatesToggle": "「新增機器」面板預設開啟此設定。若要為現有機器變更，請在機器上按右鍵並選擇「讓代理保持最新」，或執行 cmux vm agent-updates。除非傳入 --agent-updates latest，否則 cmux vm new 會保留映像檔中的版本。關閉更新後，已安裝的版本會保留。",
       "agentUpdatesNetwork": "更新只使用 github.com, api.github.com, objects.githubusercontent.com 和 release-assets.githubusercontent.com。cmux 在所有網路模式下都允許這些主機，包括「允許清單」和「不連網」，因此網路政策不會阻擋更新。",
       "resizeTitle": "調整規格",
-      "resizeDesc": "你可以在不遺失資料的情況下擴大機器。在機器上按右鍵並選擇 Resize machine，或使用 cmux vm resize。調整規格只能擴大機器。磁碟以 4 GB 為單位，在 Pro 和 Team 中最多擴充到 128 GB，在 Max 中最多擴充到 256 GB（Go 限制為 16 GB）。在 Pro 和 Team 中，記憶體最多 16 GB，CPU 最多 8 vCPU；在 Max 中，記憶體最多 64 GB，CPU 最多 32 vCPU。機器越大，占用的資源池越多。實際上限由你的方案決定。",
+      "resizeDesc": "你可以在不遺失資料的情況下擴大機器。在機器上按右鍵並選擇 Resize machine，或使用 cmux vm resize。調整規格只能擴大機器。磁碟以 4 GB 為單位，在 Pro 和 Team 中最多擴充到 128 GB，在 Max 中最多擴充到 256 GB（Plus 限制為 16 GB）。在 Pro 和 Team 中，記憶體最多 16 GB，CPU 最多 8 vCPU；在 Max 中，記憶體最多 64 GB，CPU 最多 32 vCPU。機器越大，占用的資源池越多。實際上限由你的方案決定。",
       "pauseTitle": "暫停與繼續",
       "pauseDesc": "cmux vm pause 會停止機器的運算資源。磁碟、工作區和終端機歷史記錄會保留，執行中的程序則會停止。cmux vm resume 會再次啟動機器。開啟已暫停的機器或在其上執行指令也會啟動它。",
       "pauseIdle": "機器閒置時不會自動暫停。機器會持續執行，直到你暫停或刪除它。",
@@ -3095,10 +3190,10 @@
       "customDomainDesc": "cmux cloud domains verify 會輸出需要新增的 DNS 記錄：用於驗證擁有權的 TXT 記錄、路由記錄以及憑證委派記錄。新增後再次執行 verify。驗證通過後，你可以在該網域或其下一層的子網域上發布。"
     },
     "cloudCli": {
-      "title": "Cloud CLI 參考",
-      "metaTitle": "cmux Cloud CLI 參考",
-      "metaDescription": "所有 cmux vm 和 cmux cloud 指令的參考：生命週期、工作區、檔案、環境變數、網域和 VPN。",
-      "intro": "cmux vm 和 cmux cloud 是同一個指令。CLI 會與執行中的 cmux 應用程式通訊，登入狀態由應用程式保存。為任何子指令加上 --json 即可取得機器可讀的輸出。每個子指令都有 --help 頁面。",
+      "title": "Cloud CLI 參考（NEXT）",
+      "metaTitle": "Cloud CLI 參考（NEXT）",
+      "metaDescription": "cmux NEXT Cloud 提供的動作快照，以及機密儲存和交接指令、明確指定機器目標的方法和目前映像檔限制。",
+      "intro": "以下是 cmux NEXT CLI 提供的 Cloud 動作。某個指令即使已提供，也可能無法在特定機器映像檔上使用。2026-10-29 檢查的映像檔尚不支援原生代理聊天分頁、開啟開發伺服器瀏覽器分頁、本機連接埠轉送、分叉機器或閒置時自動暫停。",
       "exitCodes": "結束代碼：成功為 0，發生錯誤為 1，未知指令為 2。cmux vm run 會傳回遠端指令的結束代碼。",
       "authTitle": "登入",
       "authDesc": "登入、查看帳號並選擇團隊。",
@@ -3122,7 +3217,19 @@
       "accountsDesc": "為團隊上傳代理帳號並檢查模型路由。",
       "preflightTitle": "腳本檢查清單",
       "preflightDesc": "在腳本建立或使用機器之前，請先執行以下唯讀檢查。它們會確認你已登入，顯示你的機器和方案限制，並顯示某個目錄使用的是哪台機器。",
-      "coderouterLink": "完整的 CodeRouter 指令參考"
+      "coderouterLink": "完整的 CodeRouter 指令參考",
+      "nextTitle": "Cloud CLI 參考（NEXT）",
+      "nextIntro": "以下是 cmux NEXT CLI 提供的 Cloud 動作。某個指令即使已提供，也可能無法在特定機器映像檔上使用。2026-10-29 檢查的映像檔尚不支援原生代理聊天分頁、開啟開發伺服器瀏覽器分頁、本機連接埠轉送、分叉機器或閒置時自動暫停。",
+      "nextTargets": "從 list-machines 複製 {machineTarget} 格式的 target，並在機器指令中明確傳入 --target，即使只有一台機器也一樣。使用 --help 查看指令語法，使用 cmux action describe 加上動作 ID 查看引數和傳回欄位。",
+      "nextCatalog": "提供的動作",
+      "nextCatalogBody": "此清單由 NEXT 動作目錄產生，不包含僅限 GUI 的動作。它列出可用的指令名稱，並不保證每台機器都支援這些指令。",
+      "nextCommand": "指令",
+      "nextAction": "動作 ID",
+      "nextSecrets": "此 Mac 上的機密資料",
+      "nextSecretsBody": "secret set 從隱藏輸入提示或 stdin 讀取值，並將其儲存在此 Mac 的鑰匙圈中。切勿將機密值放入指令引數。set 和 rm 接受 --repo OWNER/NAME；ls 列出已儲存的名稱和範圍。傳送機密資料前，必須已完成套用宣告了機密名稱的機器設定。在 2026-10-29 檢查的映像檔上，套用設定並傳送機密資料的完整流程尚未經過端對端驗證。",
+      "nextHandoff": "交接與移動聊天",
+      "nextHandoffBody": "hand-off-machine 傳回描述機器的文字，不會移動聊天。move 和 bring-back 在此 Mac 與 Cloud 機器之間移動聊天分頁。它們需要相容的聊天功能支援；請勿將其用作不支援代理聊天分頁的映像檔的替代方案，應改在遠端終端機中執行代理。",
+      "nextHelp": "快速入門與目前限制"
     },
     "cloudTroubleshooting": {
       "title": "Cloud 安全性與疑難排解",
@@ -3180,7 +3287,26 @@
       "errTransferDisabled": "你的組織已停用檔案傳輸",
       "fixTransferDisabled": "受管理的原則已關閉檔案傳輸。請聯絡你的管理員。",
       "supportTitle": "取得協助",
-      "supportDesc": "如果建立失敗，請使用通知中的 Copy Error，並在聯絡支援時附上錯誤訊息以及追蹤 ID（如有）。"
+      "supportDesc": "如果建立失敗，請使用通知中的 Copy Error，並在聯絡支援時附上錯誤訊息以及追蹤 ID（如有）。",
+      "nextTitle": "Cloud 疑難排解（NEXT）",
+      "nextIntro": "這些訊息於 2026-10-29 檢查。標為尚無法使用的功能不受當天映像檔所建立的機器支援。僅更新 Mac 應用程式不會更新 Cloud 機器上已安裝的軟體。",
+      "nextSymptom": "訊息或症狀",
+      "nextFix": "處理方式",
+      "nextPendingFix": "建立作業正在背景繼續。再次建立機器前請查看 list-machines。loaded: false 表示清單狀態仍未知，不代表帳號中沒有機器。",
+      "nextTargetFix": "從 list-machines 複製 target，並傳入 --target {machineTarget}，即使只有一台機器也一樣。",
+      "nextOpenFix": "open-machine 是僅限 GUI 的動作。若要透過 CLI 開啟並顯示終端機，請使用 new-terminal-on-machine，並指定機器 target 和 --focus。",
+      "nextAgentFix": "原生代理聊天分頁尚無法使用。請在機器上開啟終端機並執行 claude 或 codex。更換代理無法解決缺少聊天支援的問題。",
+      "nextBrowserFix": "開啟開發伺服器瀏覽器分頁尚無法使用。machine-link --port 會傳回連結，但透過該連結使用瀏覽器存取尚未驗證。僅傳回連結並不證明連接埠可連線。",
+      "nextPortFix": "透過此機器連結列出和轉送本機連接埠尚無法使用。machine-link 可以傳回連接埠連結，但不會建立 localhost 轉送，且瀏覽器能否連線尚未驗證。",
+      "nextForkFix": "此映像檔建立的機器尚不支援分叉。請建立新機器並在其中複製儲存庫；新機器不會複製原機器的檔案。",
+      "nextIdleFix": "閒置時自動暫停尚無法使用。完成工作後請手動暫停機器，需要時再恢復。閒置暫停設定目前僅接受 Off。",
+      "nextSecretsFix": "在 .cmux/machine.toml 中宣告機密名稱，透過 apply-machine-config 套用設定，並等待設定完成後再執行 deliver-secrets。透過 secret set NAME 的輸入提示或 stdin 儲存值。此傳送流程尚未在該映像檔上經過端對端驗證。",
+      "nextGithubFix": "在機器終端機中執行 gh auth login，並在那裡設定 Git 身分資訊。setup-github 需要 Mac 上已有 Git 身分資訊；驗證期間它傳回了此失敗，但未說明原因。",
+      "nextExecFix": "exec 適用於短指令，會在 25 秒後停止。建置、代理和長時間執行的伺服器請使用機器上的終端機。",
+      "nextSupport": "收集診斷資訊",
+      "nextSupportBody": "執行 diagnostics，回報問題時附上錯誤訊息和嘗試執行的操作。公開分享前請檢查輸出，移除帳號詳情、機器位址和其他私人資訊。",
+      "legacyTitle": "舊版：安全性與常見問題",
+      "legacyIntro": "以下指南保留供舊版 cmux 使用。其中的 cmux vm 和 cmux auth 範例不是 NEXT 指令。有關 NEXT 機器映像檔拒絕操作的情況及替代方案，請參閱上方章節。"
     },
     "ui": {
       "onThisPage": "本頁內容",
@@ -3423,6 +3549,231 @@
     "download": "下載 Mac 版 NIGHTLY",
     "warning": "每夜建置可能包含錯誤或不完整的功能。如果遇到問題，請在 <githubLink>GitHub</githubLink> 或 <discordLink>Discord 的 #nightly-bugs</discordLink> 上回報，並切換回穩定版。"
   },
+  "next": {
+    "pricing": {
+      "comingSoon": "即將推出。",
+      "classicLink": "在找經典版 cmux 的方案？請查看 <link>cmux classic 定價</link>。"
+    },
+    "title": "cmux NEXT NIGHTLY",
+    "subtitle": "下一代 cmux 應用程式的預覽版本",
+    "metaTitle": "cmux — 為代理工作打造的開源多工器",
+    "metaDescription": "cmux: 為代理工作打造的開源多工器。Ghostty 終端機、代理聊天與 Chromium 瀏覽器集於一個 App，由 Chief 統籌一切。",
+    "description": "cmux NEXT NIGHTLY 是下一版 cmux 的預覽版，從最新提交自動建置。它以 cmux NIGHTLY（Bundle ID com.cmuxterm.app.nightly）的身分安裝，因此會取代 cmux NIGHTLY，並可與 cmux 並行執行。需要搭載 Apple 晶片的 Mac。",
+    "download": "下載 Mac 版 NEXT NIGHTLY",
+    "warning": "NEXT NIGHTLY 版本可能包含錯誤或未完成的功能。如果遇到問題，請在 <githubLink>GitHub</githubLink> 或 <discordLink>Discord 的 #nightly-bugs</discordLink> 回報，並切換回穩定版。",
+    "landing": {
+      "classicCallout": "舊版：<link>cmux classic</link>",
+      "tagline": "為代理工作打造的開源多工器。",
+      "subtitle": "Ghostty 終端機、代理聊天與 Chromium 瀏覽器集於一個 App，由 Chief 統籌一切。支援垂直分頁、代理需要注意時的通知環、分割窗格，以及用於可程式化的 CLI。",
+      "heroAlt": "cmux: 可橫向捲動的 Ghostty 終端機欄位，側邊欄中以顏色區分工作區群組",
+      "docsLink": "閱讀文件",
+      "showcases": {
+        "split": {
+          "title": "一個視窗，所有代理。",
+          "body": "提問、分割、執行、瀏覽，都不必離開它。",
+          "label": "cmux：向代理聊天提問，接著以分割開啟終端機與瀏覽器",
+          "points": {
+            "ask": {
+              "title": "儘管問",
+              "body": "在新分頁輸入，代理就會接手。"
+            },
+            "split": {
+              "title": "分割",
+              "body": "⌘D 在右側開啟窗格，⇧⌘D 在下方。"
+            },
+            "terminal": {
+              "title": "執行任何 CLI",
+              "body": "Codex、Claude Code 或其他任何工具，都在 Ghostty 終端機裡執行。"
+            },
+            "models": {
+              "title": "選擇模型",
+              "body": "Opus、Gemini 或 GPT，每個聊天各自選。"
+            },
+            "extensions": {
+              "title": "帶上你的擴充功能",
+              "body": "真正的 Chromium 分頁，載入你的 Chrome 擴充功能。"
+            },
+            "keepGoing": {
+              "title": "繼續前進",
+              "body": "你瀏覽的同時，代理會繼續回答。"
+            }
+          }
+        },
+        "chief": {
+          "title": "交給 Chief",
+          "body": "告訴 Chief 你想完成什麼。它記得你的工作方式，會在各自的工作區啟動代理，並附上連結向你回報。",
+          "label": "cmux：Chief 派出代理並回報工作區狀態",
+          "points": {
+            "status": {
+              "title": "隨時掌握進度",
+              "body": "：問問有什麼需要你處理，就能拿到 PR、檢查結果與下一步"
+            },
+            "images": {
+              "title": "截圖",
+              "body": "：貼上一張，Chief 會交給它啟動的代理"
+            },
+            "harness": {
+              "title": "你的 harness",
+              "body": "：讓 Chief 在 Claude Code 或 Codex 上執行，用你選的模型與推理強度"
+            },
+            "memory": {
+              "title": "記憶",
+              "body": "：跨聊天記住你告訴它的事，存成你能閱讀和編輯的一般檔案"
+            }
+          }
+        },
+        "use": {
+          "title": "會用你的電腦和瀏覽器的代理",
+          "body": "在任何聊天中提及 @Computer Use 或 @Browser Use。代理會開啟你的應用程式，並在瀏覽器分割畫面中點擊瀏覽網站，全程在背景進行，不占用你的游標。",
+          "browserLabel": "cmux：代理在瀏覽器分割中開啟 cmux.com 並找到文件",
+          "computerLabel": "cmux：Computer Use 在背景開啟計算機並計算 9 + 10",
+          "points": {
+            "chromium": {
+              "title": "真正的 Chromium",
+              "body": "：和你平常一樣的分頁、登入狀態與擴充功能"
+            },
+            "badge": {
+              "title": "隨時可見",
+              "body": "：頁面上的標章顯示是哪個代理在操作"
+            },
+            "background": {
+              "title": "在背景",
+              "body": "：絕不搶走你的滑鼠、鍵盤或焦點"
+            },
+            "apps": {
+              "title": "任何 App",
+              "body": "：這裡是計算機，也可以是 Xcode、Figma 和系統設定"
+            },
+            "sidebar": {
+              "title": "側邊欄顯示進度",
+              "body": "：工作時顯示載入動畫，完成時亮起通知環"
+            }
+          }
+        },
+        "sessions": {
+          "title": "彼此對話的聊天",
+          "body": "在一個聊天中提及另一個聊天，代理就會讀取它，工作在代理之間流轉，不必複製貼上。",
+          "label": "cmux：兩個代理聊天並排，一個讀取並回覆另一個",
+          "points": {
+            "models": {
+              "title": "每個聊天任選模型",
+              "body": "：一個用 Claude，另一個用 Gemini，並排執行"
+            },
+            "linked": {
+              "title": "連結的聊天",
+              "body": "：以名稱提及一個聊天，就能帶入它的脈絡"
+            },
+            "running": {
+              "title": "持續執行",
+              "body": "：聊天與終端機在結束、更新與當機後依然保留"
+            }
+          }
+        }
+      },
+      "faqTitle": "常見問題",
+      "faqMore": "更多問題",
+      "communityMore": "更多社群評價",
+      "faq": {
+        "whatIs": {
+          "q": "cmux 是什麼？",
+          "a": "為代理工作打造的開源多工器，也是下一版 cmux。一個原生 Mac App，以 Swift 寫在 Rust 核心之上，把你的代理、Ghostty 終端機和 Chromium 瀏覽器分頁整合在一起，在這台 Mac、你自己的機器或 cmux Cloud 上執行，並由 Chief 統一協調。"
+        },
+        "os": {
+          "q": "cmux 是作業系統嗎？",
+          "a": "不是。cmux 是一個 App，在你的 Mac 上與編輯器和其他工具並排執行。它把你已經在用的東西，代理、終端機、瀏覽器分頁和機器，整合到一個視窗中，並在視窗關閉後讓它們繼續在背景執行。"
+        },
+        "ghostty": {
+          "q": "cmux 和 Ghostty 有什麼關係？",
+          "a": "cmux 不是 Ghostty 的分支。它用 <ghosttyLink>libghostty</ghosttyLink>（Ghostty 內部的函式庫）繪製每個終端機，就像 App 用 WebKit 顯示網頁一樣。它會讀取你的 Ghostty 設定（<code>~/.config/ghostty/config</code>），所以主題、字型、顏色、游標和按鍵綁定都會沿用。"
+        },
+        "browser": {
+          "q": "瀏覽器是真正的 Chrome 嗎？",
+          "a": "瀏覽器分頁在 cmux 內執行 Chromium，也就是 Chrome 所用的開源引擎。你可以從 Chrome Web Store 安裝擴充功能：密碼管理器、廣告封鎖器和開發者工具都能用，少數需要 cmux 尚未支援之 Chrome 功能的擴充功能則無法使用。DevTools、設定檔和從 Chrome 匯入 Cookie 也都可用。任何分頁或網站都能改用 WebKit，部分串流網站預設就使用 WebKit。"
+        },
+        "layout": {
+          "q": "工作區、分頁、欄、畫面和空間是怎麼搭配的？",
+          "a": "空間包含視窗和工作區。工作區沿側邊欄向下排列。一個工作區有一或多個畫面。畫面是一排可橫向捲動的欄，欄是一疊可向下捲動的列，列中則是並排或上下堆疊的窗格。每個窗格都有自己的分頁列。群組以名稱和顏色收納工作區、畫面或分頁。請參閱<layoutLink>版面配置</layoutLink>。"
+        },
+        "platform": {
+          "q": "可以在什麼環境上執行？",
+          "a": "搭載 Apple silicon 且為 macOS 14 Sonoma 或更新版本的 Mac。它也能透過 SSH 在你自己的 Mac 和 Linux 機器上執行工作區，或在 cmux Cloud 機器上執行。iPhone App 目前為測試版。"
+        },
+        "agents": {
+          "q": "支援哪些程式設計代理？",
+          "a": "全部。任何在終端機中執行的代理，都能在 cmux 終端機中使用：Claude Code、Codex、Gemini CLI、OpenCode、Amp、Aider 等。支援 Agent Client Protocol 的代理，例如 Claude Code、Codex、OpenCode 和 Pi，也能以對話分頁的形式執行，顯示工具呼叫和差異。"
+        },
+        "orchestration": {
+          "q": "Chief 是什麼？",
+          "a": "Home 畫面上的助理 Chief 會在各自的工作區中啟動代理，盯著它們，並在有代理需要你時通知你。子代理有自己的工作區和對話，你可以像其他代理一樣開啟、閱讀和停止它。<code>cmux agent launch-claude-teams</code> 和 <code>launch-codex-teams</code> 會以窗格形式執行隊友。"
+        },
+        "notifications": {
+          "q": "通知是怎麼運作的？",
+          "a": "當終端機或代理需要注意時，它的窗格會出現通知光圈，它的分頁、工作區列、畫面列和 Dock 標記也會顯示為未讀。通知來自標準終端機通知碼（OSC 9、99 和 777）、代理 Hook 或 <code>cmux notify</code>。在窗格中點擊或按鍵就會清除，⇧⌘U 跳到最新一則，你也能決定光圈何時清除，以及是否顯示 macOS 橫幅。請參閱<notificationsLink>通知光圈</notificationsLink>。"
+        },
+        "scriptable": {
+          "q": "cmux 可以程式化嗎？",
+          "a": "可以。約 900 個指令涵蓋 App 中的每個動作，大多也是 MCP 工具：建立工作區和欄、分割窗格、傳送輸入、讀取終端機畫面、擷取螢幕畫面和操控瀏覽器分頁。在 cmux 終端機中執行 <code>cmux --help</code>，或參閱 <cliLink>CLI 與 MCP 參考文件</cliLink>。"
+        },
+        "remote": {
+          "q": "可以搭配遠端機器使用嗎？",
+          "a": "可以。透過 SSH 或 Tailscale 加入 Mac mini、Linux 主機或伺服器，它的工作區就會以它的名稱顯示在你的側邊欄中。筆電睡眠時，那裡的代理仍會繼續執行，遠端工作區中的瀏覽器分頁也能開啟該機器的 localhost 連接埠。cmux Cloud 機器也是一樣。"
+        },
+        "sessions": {
+          "q": "App 結束或更新時會怎樣？",
+          "a": "你的終端機和代理會繼續執行。它們在背景程序中運作，而不是在 App 視窗裡，所以結束 App、更新或當機都不會中斷它們，新版本會連同捲動記錄接手。需要時，用「結束並終止工作階段」停止它們。"
+        },
+        "shortcuts": {
+          "q": "可以更改快速鍵嗎？",
+          "a": "可以。任何動作都能設定快速鍵。在「設定」中更改，或在 <code>~/.config/cmux/cmux-next.json</code> 的 <code>shortcuts.bindings</code> 下修改。按 ⌘J 再按 ? 可搜尋所有快速鍵，Ghostty 設定中的按鍵綁定也依然有效。請參閱<shortcutsLink>預設快速鍵</shortcutsLink>。"
+        },
+        "customize": {
+          "q": "可以自訂 cmux 嗎？",
+          "a": "可以。「設定」（⌘,）包含所有選項，每個選項也是 <code>~/.config/cmux/cmux-next.json</code> 中的一個鍵。每個空間都能有自己的主題和終端機預設值，側邊欄可以加入你自己的區段，<code>cmux customize</code> 則讓你用白話描述想要的變更，即時預覽，再決定套用或捨棄。"
+        },
+        "tmux": {
+          "q": "和 tmux 相比如何？",
+          "a": "tmux 多工處理終端機；cmux 多工處理代理工作：終端機、代理對話、瀏覽器分頁和機器，上面還有一個原生 Mac App。同一個工作階段會顯示在 App 中、終端機介面中（執行 <code>cmux</code>），以及你的其他機器上。它保留了 <code>splitw</code> 和 <code>send-keys</code> 等 tmux 風格的簡寫（<code>cmux help shorthands</code>）。很多人仍在 cmux 終端機中執行 tmux，一切照常運作。"
+        },
+        "skills": {
+          "q": "cmux 有給代理用的技能嗎？",
+          "a": "有。<code>cmux skill show</code> 會輸出 CLI 的代理指南，內容直接由 CLI 產生，而在 cmux 中啟動的代理預設就能使用 cmux 工具。更多技能請見開源的 <skillsLink>cmux-skills</skillsLink> 合集。"
+        },
+        "free": {
+          "q": "cmux 免費嗎？",
+          "a": "免費。App、CLI、終端機、瀏覽器分頁、遠端機器和 Home 都免費，使用你自己的 Claude Code 或 Codex 登入或自己 API 金鑰的代理也不需額外付費。cmux 點數只用於 cmux 替你執行的項目：透過 cmux 使用的模型和 Cloud 機器時間。原始碼在 <githubLink>GitHub</githubLink> 上。"
+        },
+        "ios": {
+          "q": "有 iPhone App 嗎？",
+          "a": "有，目前為測試版：在手機上回應代理的權限請求。<proLink>cmux Pro</proLink> 包含搶先體驗資格。"
+        },
+        "support": {
+          "q": "如何支持 cmux？",
+          "a": "cmux 是免費的開源軟體，永遠都是。若想支持它並搶先體驗新功能，包括 Cloud 機器和 iPhone App，請取得 <proLink>cmux Pro</proLink>。"
+        },
+        "feature": {
+          "q": "我發現了錯誤，或有個想法",
+          "a": "告訴我們。在 GitHub 開一個 <issuesLink>Issue</issuesLink> 或 <prLink>Pull Request</prLink>，在 <discordLink>Discord 的 #nightly-bugs</discordLink> 發文，或<mailLink>寄信給我們</mailLink>。"
+        }
+      },
+      "ctaTitle": "你的代理值得更好的家。"
+    },
+    "tryInCmux": {
+      "title": "在 cmux 中實際試試",
+      "download": "下載 Mac 版",
+      "notNow": "暫不",
+      "chief": "此視窗是預覽。在 cmux 中，Chief 會回答並為你啟動代理程式。",
+      "agent": "此視窗是預覽。在 cmux 中，代理程式會接手並開始工作。",
+      "unknownTitle": "在 cmux 中開啟 {url}",
+      "unknownDetail": "此預覽只有幾個頁面。在 cmux 中，每個分頁都是真正的 Chromium，帶有你的登入與擴充功能。",
+      "trail": {
+        "browserUse": "在 cmux 中，代理程式用 Browser Use 瀏覽這樣的頁面。",
+        "bookmarks": "書籤、瀏覽記錄和登入都會隨你進入 cmux。",
+        "extensions": "你的 Chrome 擴充功能在 cmux 的瀏覽器分頁中執行。",
+        "profiles": "在 cmux 中，每個瀏覽器設定檔都保留自己的登入。",
+        "menu": "完整的 Chromium 選單在 cmux 中。"
+      }
+    }
+  },
   "languageSwitcher": {
     "label": "語言"
   },
@@ -3436,6 +3787,7 @@
     "unsupportedParams": "此連結包含 cmux 將拒絕的不受支援的參數：{params}",
     "conflictingParams": "此連結包含不能一起使用的參數：{params}",
     "invalidParams": "此連結包含無效參數值：{params}",
+    "ignoredParams": "cmux 會忽略它不使用的參數：{params}。工作階段仍會開啟。",
     "fixParams": "修復 URL 參數，然後重新載入此頁面。",
     "examplePrefix": "參見",
     "exampleLink": "範例連結",
@@ -3459,6 +3811,16 @@
       "title": "在 cmux 中開啟規則",
       "intro": "此頁面開啟目前 cmux 工作區中的規則。",
       "fallback": "cmux 首先顯示規則並在將它們貼到目前工作區之前進行詢問。如果 cmux 未開啟，請安裝 cmux 並再次按一下「在 cmux 中開啟」。"
+    },
+    "agent": {
+      "metaTitle": "在 cmux 中開啟代理工作階段",
+      "metaDescription": "從網頁開啟 cmux 代理工作階段深層連結，cmux 無法使用時提供安裝引導。",
+      "title": "開啟代理工作階段",
+      "intro": "如果這台 Mac 已能存取該工作階段，此連結會在 cmux 中開啟代理的工作階段。連結本身不授予任何存取權限。",
+      "fallback": "如果 cmux 沒有開啟，請安裝 cmux，然後再次點按「在 cmux 中開啟」。只有當這台 Mac 已能存取該工作階段時，cmux 才會開啟它。",
+      "nameLabel": "名稱：{value}",
+      "hostLabel": "主機：{value}",
+      "harnessLabel": "工具：{value}"
     }
   },
   "download": {
@@ -3469,7 +3831,10 @@
     "subtext": "如果下載沒有開始，請點擊<link>這裡</link>。"
   },
   "testimonialSubtitles": {
-    "steipete": "OpenClaw 建立者。PSPDFKit 創辦人。"
+    "steipete": "OpenClaw 建立者。PSPDFKit 創辦人。",
+    "mitchellh": "Ghostty 作者，HashiCorp 創辦人",
+    "schrockn": "Dagster 作者，GraphQL 共同作者。",
+    "egrefen": "Google DeepMind 研究總監"
   },
   "brandAssets": {
     "metaTitle": "品牌素材",
@@ -5279,7 +5644,18 @@
     "billingUnavailable": "目前無法使用結算功能。請稍後再試。",
     "signedOutNotice": "你尚未登入。登入後可查看目前方案或恢復既有購買。",
     "signedOutSignIn": "登入",
-    "manageInAppStore": "在 App Store 中管理"
+    "manageInAppStore": "在 App Store 中管理",
+    "go": {
+      "name": "Plus",
+      "cta": "取得 Plus",
+      "featuresLead": "包含：",
+      "features": [
+        "共可儲存 1 台 VM，包含已暫停的機器",
+        "2–8 vCPU · 4–16 GiB RAM · 16–128 GiB disk",
+        "社群支援",
+        "無每月時數上限"
+      ]
+    }
   },
   "platforms": {
     "macos": "macOS",
@@ -5307,6 +5683,17 @@
     "successBody": "{platform} 版本就緒後，我們會寄電子郵件給你。",
     "successBodyAny": "cmux 在你的平台上就緒後，我們會寄電子郵件給你。",
     "done": "完成"
+  },
+  "ios": {
+    "ctaAppStore": "在 App Store 下載",
+    "chiefAlt": "與 Chief 聊聊 Mac 上的專案",
+    "workspacesAlt": "iPhone 版 cmux 中的 Mac 工作區列表",
+    "galleryTitle": "看看 iPhone 版 cmux",
+    "terminalLabel": "終端機中的 {name}",
+    "chatLabel": "與 {name} 聊天",
+    "browserLabel": "瀏覽器",
+    "tabsLabel": "分頁總覽",
+    "galleryItemAlt": "iPhone 版 cmux 中的{name}"
   },
   "browserDownloads": {
     "eyebrow": "cmux 瀏覽器",
@@ -5497,6 +5884,8 @@
     "errorInvalidCode": "驗證碼無效。請檢查電子郵件後再試一次。",
     "errorInvalidTotp": "雙重驗證碼無效。",
     "errorSignUpNotAllowed": "目前無法建立新帳號。",
+    "errorEmailUnverified": "此電子郵件已有帳號，但地址尚未驗證。請使用註冊時的方式登入，然後驗證電子郵件，即可使用登入驗證碼。",
+    "useEmailPasswordInstead": "使用電子郵件和密碼登入",
     "errorPasskey": "通行密鑰登入未完成。請再試一次或改用其他方式。",
     "errorGeneric": "發生問題，請再試一次。"
   },

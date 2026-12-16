@@ -44,9 +44,9 @@ cancels a stuck run before its own full re-run, and a re-run of failed jobs
 here would pre-empt it.
 
 A code or unknown job's failed steps also give its concrete failures
-(extract_failures: failed tests with file:line, compile errors, crashes,
-warning-budget overages, CLI help contract failures; system and cache `error:`
-noise dropped), and each gets an owner:
+(extract_failures: failed tests with file:line, bun's failed web tests with
+their file, compile errors, crashes, warning-budget overages, CLI help contract
+failures; system and cache `error:` noise dropped), and each gets an owner:
 
   yours             its file is one the pull request changes, or tests one
   also red on main  main's latest red full-suite run (the data main_full_suite.py
@@ -59,7 +59,9 @@ noise dropped), and each gets an owner:
 The comment's first line is the verdict in those words. A pull request that
 merged before its CI finished still gets the comment (fix forward on main).
 A green run whose macOS jobs never ran, on a pull request that changes the
-app, says so instead of "passes". The comment records the head it speaks for:
+app, says so instead of "passes". A green CI run says "passes" only when every other
+check run and commit status on the head is green too (head_checks): #50275's comment said
+"CI passes on 800f012d13" while cmux-next/compile was red on that head six times. The comment records the head it speaks for:
 when CI starts on a newer head (workflow_run `requested`) or an older head's
 run completes, a comment about another head is rewritten to "pending".
 """
@@ -78,9 +80,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from github_job_log import log_sections  # noqa: E402
 from guard_attribution import (  # noqa: E402
-    ANSI,
-    TIMESTAMP,
     GitHub,
     Writer,
     cap,
@@ -89,7 +90,10 @@ from guard_attribution import (  # noqa: E402
     pr_number,
     upsert_comment,
 )
+import pr_status  # noqa: E402
 import ui_tests_dispatch  # noqa: E402
+import web_test_failure_census  # noqa: E402
+from test_touches_diff import RUNNER_FILES  # noqa: E402
 from pr_runner_pool import LAST_OWNED_ATTEMPT  # noqa: E402
 
 MACHINE, CODE, DERIVED, UNKNOWN = "machine", "code", "derived", "unknown"
@@ -141,6 +145,14 @@ SIGNATURES = (
     sig("gui-token-unavailable", MACHINE,
         r"^Could not take this Mac's gui token for the app-host tests \(take-gui exited ",
         "the runner could not acquire the GUI token for app-host tests"),
+    # Homebrew's own refusal and brew-ensure.sh's marker both mean the runner
+    # could not provision a package. A real test failure later still wins.
+    sig("homebrew-prefix-unwritable", MACHINE,
+        r"^(?:Error: )?The following directories are not writable by your user:",
+        "the Mac's Homebrew prefix is not writable by the runner user", yields_to_code=True),
+    sig("brew-provision-failed", MACHINE, r"^\[cmux-ci machine: brew-provision\]",
+        "the Mac is missing a package the tests need and Homebrew could not install it",
+        yields_to_code=True),
     # The CLI and the package framework it links came from different builds:
     # the runner staged products from another job. Compiled together, they match.
     sig("mixed-products", MACHINE, r"dyld\[\d+\]: Symbol not found: ",
@@ -175,41 +187,8 @@ SIGNATURES = (
     sig("guard-failed", CODE, r"^\s*FAIL\s+[\d.]+s\s", "a guard step failed"),
     sig("static-check-failed", CODE, r"^FAILED \S+ \(\d", "a static check failed"),
     sig("unittest-failure", CODE, r"^(?:FAIL|ERROR): test\w* \(", "a Python test failed"),
+    sig("bun-test-failure", CODE, r"^\(fail\) ", "a web test failed"),
 )
-
-
-def log_sections(text: str) -> list[tuple[str, bool, list[str]]]:
-    """The log's steps as (command, failed, output lines), without timestamps, colors or echoed scripts.
-
-    A step starts with `##[group]Run <command>`, and GitHub prints its script
-    (colored), or an action's `with:` inputs, inside that group, so a signature
-    spelled in a script (an `echo "::error::..."` branch never taken) must not
-    count. A group a step prints itself may also be titled "Run ..."; its first
-    line is output, not script, and it stays. A step failed when it printed an
-    `##[error]` line. The command is what follows `Run ` (`actions/download-artifact@<sha>`
-    for an action), "" before the first step.
-    """
-    steps: list[tuple[str, bool, list[str]]] = [("", False, [])]
-    raw_lines = text.splitlines()
-    in_header = False
-    for index, raw in enumerate(raw_lines):
-        line = ANSI.sub("", TIMESTAMP.sub("", raw.lstrip("\ufeff")))
-        if line.startswith("##[group]Run "):
-            following = raw_lines[index + 1] if index + 1 < len(raw_lines) else ""
-            following_text = TIMESTAMP.sub("", following)
-            if "\x1b[36;1m" in following or following_text.startswith("with:"):
-                steps.append((line.removeprefix("##[group]Run ").strip(), False, []))
-                in_header = True
-                continue
-        if in_header:
-            if line.startswith("##[endgroup]"):
-                in_header = False
-            continue
-        command, failed, lines = steps[-1]
-        if line.startswith("##[error]"):
-            steps[-1] = (command, True, lines)
-        lines.append(line.removeprefix("##[error]"))
-    return steps
 
 
 def log_steps(text: str) -> list[tuple[bool, list[str]]]:
@@ -254,7 +233,8 @@ def classify_jobs(jobs: Iterable[Mapping], texts: Mapping[int, tuple[str, list[s
         if result["verdict"] == DERIVED:
             continue
         # A machine job's test failures are not evidence about the code (SIGNATURES).
-        result["failures"] = extract_failures(*text) if result["verdict"] != MACHINE else []
+        result["failures"] = extract_failures(*text, web_root=web_root(job.get("name"))) \
+            if result["verdict"] != MACHINE else []
         step = next((s.get("name") for s in job.get("steps") or [] if s.get("conclusion") in RED), None)
         if result["verdict"] == UNKNOWN:
             result["why"] = ("timed out" if job.get("conclusion") == "timed_out" else "no known signature") + (
@@ -312,6 +292,12 @@ MAX_FAILURE_MESSAGE_CHARS = 160
 MAX_CLI_DETAILS = 3
 
 
+def web_root(job_name: object) -> str:
+    """Where a job's bun test paths start: `web/` for a `web / Web tests (N/4)` shard (ci-web.yml runs
+    it in web/), "" (as printed) for any other job."""
+    return "web/" if web_test_failure_census.shard_of(str(job_name or "")) is not None else ""
+
+
 def repo_path(path: str) -> str:
     """A log's absolute source path relative to the repository, or as printed."""
     found = REPO_ROOTS.search(path)
@@ -342,10 +328,14 @@ def where(item: Mapping) -> str:
     return f"{name}:{item['line']}" if name and item.get("line") else name
 
 
-def extract_failures(text: str, annotations: Iterable[str] = ()) -> list[dict]:
-    """The concrete failures in one job's failed steps, deduplicated, at most MAX_FAILURES_PER_JOB."""
-    lines = [line.replace("\u200b", "").strip()
-             for failed, step in log_steps(text) if failed for line in step]
+def extract_failures(text: str, annotations: Iterable[str] = (), web_root: str = "") -> list[dict]:
+    """The concrete failures in one job's failed steps, deduplicated, at most MAX_FAILURES_PER_JOB.
+
+    bun's `(fail) describe > test [ms]` lines are read by web_test_failure_census.parse_log, which
+    takes each test's file from the `##[group]tests/foo.test.ts:` header before it; `web_root` is
+    where those paths start (web_root()). A test bun names only in its closing summary keeps no file."""
+    failed_steps = [step for failed, step in log_steps(text) if failed]
+    lines = [line.replace("\u200b", "").strip() for step in failed_steps for line in step]
     lines += [a.strip() for note in annotations for a in str(note).splitlines()]
     found: list[dict] = []
     for index, line in enumerate(lines):
@@ -381,6 +371,9 @@ def extract_failures(text: str, annotations: Iterable[str] = ()) -> list[dict]:
                                          int(groups["line"]) if groups.get("line") else None,
                                          message=match["message"]))
                     break
+    for test in web_test_failure_census.parse_log("\n".join(line for step in failed_steps for line in step)):
+        found.append(failure("test", web_root + test["file"] if test["file"] else "", test=test["test"],
+                             message=test["message"] or "failed"))
     return dedupe(found)[:MAX_FAILURES_PER_JOB]
 
 
@@ -413,7 +406,9 @@ def owner(item: Mapping, changed: Iterable[str], main_keys: Iterable[str]) -> tu
     """(ownership, why) for one concrete failure.
 
     yours            its file is one the pull request changes, or it tests one
-                     (FooTests.swift and Foo.swift), or its suite is that file's
+                     (FooTests.swift and Foo.swift), or its suite is that file's; a
+                     web test's when the PR changes its runner (test_touches_diff's
+                     RUNNER_FILES: package.json, bun.lock, bunfig.toml, ...)
     also red on main main's latest completed full-suite run fails the same way
     new in this PR   otherwise: main does not show it, so it is most likely the PR's
     """
@@ -434,6 +429,10 @@ def owner(item: Mapping, changed: Iterable[str], main_keys: Iterable[str]) -> tu
             return YOURS, "a file this PR changes"
         if same:
             return YOURS, f"this PR changes {len(same)} files named {name}"
+    if item.get("kind") == "test" and path.startswith("web/"):
+        runner = sorted(RUNNER_FILES.intersection(changed))
+        if runner:
+            return YOURS, f"this PR changes the web test runner ({runner[0]})"
     if stem.endswith("Tests") and stem.removesuffix("Tests") in stems:
         return YOURS, f"tests {stem.removesuffix('Tests')}.swift, which this PR changes"
     if failure_key(item) in set(main_keys):
@@ -491,16 +490,76 @@ def macos_ran(jobs: Iterable[Mapping]) -> bool:
 # because of change routing (nothing for macOS, or an admitted compile reused), which is not a
 # gap: tests/test_ci_classify_failures.py pins the names to ci.yml.
 MACOS_PREREQUISITES = ("changes", "Fast static checks")
+STATIC_CHECKS_JOB = "Fast static checks"
+# Pull requests into this base run CI from its ci.yml, which skips `Fast static checks` (and so
+# `macos`) by design: cmux-next.yml owns their app checks. That skip is routing, not a gap, and a
+# green run there never needs its jobs read (tests/test_ci_classify_failures.py pins this to
+# feat-cmux-next's ci.yml when the branch is fetched).
+NEXT_BASE = "feat-cmux-next"
 
 
-def macos_blocked(jobs: Iterable[Mapping]) -> str:
+def run_base(run: Mapping, repo: str) -> str:
+    """The base branch of this repository's pull request in the workflow_run event, or ""."""
+    for pull in run.get("pull_requests") or []:
+        base = pull.get("base") or {}
+        if str((base.get("repo") or {}).get("url", "")).lower().endswith(f"/repos/{repo.lower()}"):
+            return str(base.get("ref") or "")
+    return ""
+
+
+def macos_blocked(jobs: Iterable[Mapping], base: str = "") -> str:
     """Why the macOS jobs could not run, or "" when they ran or routing skipped them."""
     jobs = list(jobs)
     if macos_ran(jobs):
         return ""
     found = {str(j.get("name")): str(j.get("conclusion") or j.get("status") or "missing") for j in jobs}
+    if base == NEXT_BASE and found.get(STATIC_CHECKS_JOB) == "skipped":
+        found[STATIC_CHECKS_JOB] = "success"
     return ", ".join(f"`{name}` {found.get(name, 'missing')}" for name in MACOS_PREREQUISITES
                      if found.get(name) != "success")
+
+
+# Check run conclusions and commit status states that are red; anything else completed is green.
+RED_CHECKS = frozenset({"failure", "timed_out", "startup_failure", "action_required", "cancelled", "stale"})
+RED_STATUSES = frozenset({"failure", "error"})
+# This workflow's own job: it is running while it reads the head's checks.
+OWN_CHECKS = frozenset({"Attribute"})
+MAX_CHECK_PAGES = 5
+
+
+def head_checks(gh: GitHub, sha: str) -> dict[str, list[str]]:
+    """The head's other checks that are not green: {"red": names, "running": names}. CI (ci.yml) is one
+    workflow of many; a green ci.yml run said nothing about cmux-next/compile, the macOS app build or
+    any other check on the same head (#50275: "CI passes on 800f012d13" over six red compiles).
+    Check runs (the latest per name) and commit statuses (the latest per context) both count."""
+    red: set[str] = set()
+    running: set[str] = set()
+    seen: set[str] = set()
+    for page in range(1, MAX_CHECK_PAGES + 1):
+        body = gh.get(f"repos/{gh.repo}/commits/{sha}/check-runs?filter=latest&per_page=100&page={page}") or {}
+        runs = list(body.get("check_runs") or [])  # type: ignore[union-attr]
+        for check in runs:
+            name = str(check.get("name") or "")
+            if not name or name in OWN_CHECKS or name in seen:
+                continue
+            seen.add(name)
+            if check.get("status") != "completed":
+                running.add(name)
+            elif check.get("conclusion") in RED_CHECKS:
+                red.add(name)
+        if len(runs) < 100:
+            break
+    combined = gh.get(f"repos/{gh.repo}/commits/{sha}/status?per_page=100") or {}
+    for status in combined.get("statuses") or []:  # type: ignore[union-attr]
+        context = str(status.get("context") or "")
+        if not context or context in seen:
+            continue
+        seen.add(context)
+        if status.get("state") in RED_STATUSES:
+            red.add(context)
+        elif status.get("state") == "pending":
+            running.add(context)
+    return {"red": sorted(red), "running": sorted(running)}
 
 
 def classify_run(gh: GitHub, run: Mapping) -> dict:
@@ -511,7 +570,18 @@ def classify_run(gh: GitHub, run: Mapping) -> dict:
     return {"run_id": int(run["id"]), "attempt": attempt,
             "run_url": run.get("html_url"), "head_sha": run.get("head_sha"),
             "conclusion": run.get("conclusion"), "jobs": classify_jobs(jobs, texts),
-            "macos_ran": macos_ran(jobs), "macos_blocked": macos_blocked(jobs)}
+            "macos_ran": macos_ran(jobs), "macos_blocked": macos_blocked(jobs, run_base(run, gh.repo))}
+
+
+def green_next_report(gh: GitHub, run: Mapping) -> dict | None:
+    """The report of a green run on a pull request into NEXT_BASE, without reading its jobs: no
+    failed job to show and the macOS jobs are skipped by routing there, so the jobs change
+    nothing. act() then reads only the comments, and stops there unless this bot reported before."""
+    if run.get("conclusion") != "success" or run_base(run, gh.repo) != NEXT_BASE:
+        return None
+    return {"run_id": int(run["id"]), "attempt": int(run.get("run_attempt") or 1),
+            "run_url": run.get("html_url"), "head_sha": run.get("head_sha"),
+            "conclusion": "success", "jobs": [], "macos_ran": False, "macos_blocked": ""}
 
 
 def run_pull(gh: GitHub, run: Mapping, pr: int | None = ...) -> tuple[int | None, dict]:  # type: ignore[assignment]
@@ -835,12 +905,30 @@ def listed(items: list[Mapping], why: bool = True) -> str:
     return ", ".join(texts) + (f" and {rest} more" if rest > 0 else "")
 
 
+def names(items: list[str], limit: int = 5) -> str:
+    shown = ", ".join(code(item, 80) for item in items[:limit])
+    return shown + (f" and {len(items) - limit} more" if len(items) > limit else "")
+
+
+def success_state(report: Mapping) -> str:
+    """A green CI run's state: passes only when the macOS jobs ran and every other check is green."""
+    others = report.get("other_checks") or {}
+    if others.get("red"):
+        return "failed"
+    return "unverified" if report.get("macos_skipped") or others.get("running") else "passes"
+
+
 def verdict_line(report: Mapping, rerun: bool, rerun_line: str) -> str:
     """The comment's first line: whose failure it is, in plain words."""
     sha = (report.get("head_sha") or "")[:10]
     if report.get("conclusion") == "success":
         if report.get("macos_skipped"):
             return f"**Not verified:** {MACOS_SKIPPED} on `{sha}`; ci-status is green without them."
+        others = report.get("other_checks") or {}
+        if others.get("red"):
+            return f"**Other checks red:** CI (ci.yml) is green on `{sha}`, but {names(others['red'])} failed."
+        if others.get("running"):
+            return f"**Not verified:** CI (ci.yml) is green on `{sha}`; {names(others['running'])} still running."
         return f"**Passes:** CI passes on `{sha}`."
     jobs = report["jobs"]
     failures = [f for job in jobs if job["verdict"] != MACHINE for f in job.get("failures") or []]
@@ -896,7 +984,21 @@ def verdict_line(report: Mapping, rerun: bool, rerun_line: str) -> str:
     return line
 
 
-def render_failures(jobs: list[Mapping]) -> list[str]:
+def import_graph_hint(jobs: list[Mapping], pr: object) -> list[str]:
+    """For a red web test the PR doesn't own by file or runner: the command that checks whether
+    the PR's code reaches it. This bot never fetches PR code, so it can't build the import graph."""
+    files = sorted({str(item["file"]) for job in jobs if job["verdict"] != MACHINE
+                    for item in job.get("failures") or []
+                    if item.get("kind") == "test" and str(item.get("file") or "").startswith("web/")
+                    and item.get("owner") != YOURS})
+    if not files or not pr:
+        return []
+    return ["", f"A web test can import code this PR changes without being one of its files: "
+                f"`python3 scripts/ci/web_test_verdict.py --pr {pr} --file {files[0]}` checks its import graph "
+                "(on Linux, in a sandbox) and its failures on other branches."]
+
+
+def render_failures(jobs: list[Mapping], pr: object = None) -> list[str]:
     rows = []
     for job in jobs:
         if job["verdict"] == MACHINE:
@@ -911,18 +1013,24 @@ def render_failures(jobs: list[Mapping]) -> list[str]:
     out = ["", "Failures:", *rows[:MAX_RENDERED_FAILURES]]
     if len(rows) > MAX_RENDERED_FAILURES:
         out.append(f"- ... {len(rows) - MAX_RENDERED_FAILURES} more in the job logs")
-    return out
+    return out + import_graph_hint(jobs, pr)
 
 
 def render_comment(report: Mapping, rerun: str, reran: bool = False) -> str:
     sha = (report.get("head_sha") or "")[:10]
     run = f"[run {report['run_id']} attempt {report['attempt']}]({report.get('run_url')})"
     jobs = report["jobs"]
-    state = ("unverified" if report.get("macos_skipped") else "passes") if report.get("conclusion") == "success" \
+    state = success_state(report) if report.get("conclusion") == "success" \
         else "stopped" if report.get("conclusion") == "cancelled" else "failed"
     out = [MARKER, head_marker(str(report.get("head_sha") or ""), state), verdict_line(report, reran, rerun), ""]
     if report.get("conclusion") == "success":
-        out.append(f"CI passes on `{sha}` ({run}).")
+        others = report.get("other_checks") or {}
+        out.append(f"CI (ci.yml) is green on `{sha}` ({run})." if others.get("red") or others.get("running")
+                   else f"CI passes on `{sha}` ({run}).")
+        if others.get("red"):
+            out.append(f"Red on the same head: {names(others['red'], 20)}. Fix or re-run those before merging.")
+        if others.get("running"):
+            out.append(f"Still running on the same head: {names(others['running'], 20)}.")
         if report.get("macos_skipped"):
             out.append(f"{MACOS_SKIPPED}: {report.get('macos_blocked')} (the `macos` job needs both to succeed). "
                        "Re-run CI once they pass, before merging.")
@@ -942,7 +1050,7 @@ def render_comment(report: Mapping, rerun: str, reran: bool = False) -> str:
                 out.append(f"| {name.replace('|', '/')} | **{job['verdict']}** | {job['why']}{where_} |")
             if len(jobs) > MAX_RENDERED_JOBS:
                 out.append(f"| ... {len(jobs) - MAX_RENDERED_JOBS} more | | |")
-            out += render_failures(jobs)
+            out += render_failures(jobs, report.get("pr"))
             evidence = [f"{job['name']}: {job['evidence']}" for job in jobs[:MAX_RENDERED_JOBS] if job["evidence"]]
             if evidence:
                 out += ["", "<details><summary>Matched log lines</summary>", "", fence("\n".join(evidence)),
@@ -981,11 +1089,12 @@ def mark_pending(writer: Writer, repo: str, pr: int, existing: list[dict], head:
     current = next((c for c in existing if MARKER in str(c.get("body") or "")), None)
     if current is None:
         return False
-    body = str(current.get("body") or "")
+    body = pr_status.own_text(str(current.get("body") or ""), "attribution")
     old_head, _ = comment_head(body)
     if same_head(old_head, head):
         return False
-    upsert_comment(writer, repo, pr, MARKER, render_pending(head, run_url, old_head, body), existing)
+    upsert_comment(writer, repo, pr, MARKER, render_pending(head, run_url, old_head, body), existing,
+                   section="attribution")
     return True
 
 
@@ -1060,7 +1169,7 @@ def act(gh: GitHub, writer: Writer, run: Mapping, report: dict) -> dict:
         # is there (every workflow shares GITHUB_TOKEN's API budget; it ran out on 2026-10-06).
         pr = pr_number(gh, run)
         if pr:
-            existing = [c for c in gh.comments(pr) if (c.get("user") or {}).get("login") == BOT]
+            existing = [c for c in gh.comments(pr) if (c.get("user") or {}).get("login") in pr_status.BOTS]
             if not any(MARKER in str(c.get("body") or "") for c in existing):
                 if report.get("conclusion") == "success":
                     write_summary(render_comment(report, ""))
@@ -1073,7 +1182,7 @@ def act(gh: GitHub, writer: Writer, run: Mapping, report: dict) -> dict:
         return {"pr": pr, "rerun": False, "line": "skipped: no open pull request at this head"}
     # Only this workflow's own comment: anyone can post one carrying the marker.
     if existing is None:
-        existing = [c for c in gh.comments(pr) if (c.get("user") or {}).get("login") == BOT]
+        existing = [c for c in gh.comments(pr) if (c.get("user") or {}).get("login") in pr_status.BOTS]
     current = next((c for c in existing if MARKER in str(c.get("body") or "")), None)
     head = str((pull.get("head") or {}).get("sha") or "")
     if head != report.get("head_sha"):
@@ -1085,6 +1194,7 @@ def act(gh: GitHub, writer: Writer, run: Mapping, report: dict) -> dict:
     if report.get("conclusion") == "cancelled" and not report["jobs"]:
         return {"pr": pr, "rerun": False, "line": "skipped: cancelled with no failed job"}
     report["merged"] = merged
+    report["pr"] = pr
     files = own_failures(gh, pr, report, None)
     now = now_utc()
     try:
@@ -1103,6 +1213,13 @@ def act(gh: GitHub, writer: Writer, run: Mapping, report: dict) -> dict:
             print(f"::warning::could not record failures in issue {SEEN_ISSUE}: {code(error)}", flush=True)
     if report.get("macos_blocked"):
         report["macos_skipped"] = touches_app(files or safe_pr_files(gh, pr))
+    if report.get("conclusion") == "success":
+        try:
+            report["other_checks"] = head_checks(gh, str(report.get("head_sha") or ""))
+        except RuntimeError as error:
+            # Unread is not green: say so rather than "passes".
+            print(f"::warning::the head's other checks unreadable: {code(error)}", file=sys.stderr)
+            report["other_checks"] = {"red": [], "running": ["(the head's other checks could not be read)"]}
     rerun, line = False, ""
     if report.get("conclusion") != "success":
         rerun, line = rerun_decision(report, lambda: gh.run(int(report["run_id"])))
@@ -1127,10 +1244,79 @@ def act(gh: GitHub, writer: Writer, run: Mapping, report: dict) -> dict:
     # A green run says so only where a failure was reported before; a green run whose macOS jobs
     # never ran says that even where nothing was reported, since it looks green. A machine-only
     # failure that is being re-run asks nothing of the author, so it posts no new comment either.
-    quiet = report.get("conclusion") == "success" and not report.get("macos_skipped") or rerun
+    quiet = report.get("conclusion") == "success" and not report.get("macos_skipped") \
+        and not (report.get("other_checks") or {}).get("red") or rerun
     if current is not None or not quiet:
-        upsert_comment(writer, gh.repo, pr, MARKER, body, existing)
+        upsert_comment(writer, gh.repo, pr, MARKER, body, existing, section="attribution")
     return {"pr": pr, "rerun": rerun, "line": line}
+
+
+def moved_past(run: Mapping, pulled: tuple[int | None, dict]) -> bool:
+    """Whether act() could only skip this run or mark the comment pending: no open (or merged) pull
+    request, or one whose head moved past the run. main() then reads no jobs, logs or annotations
+    for it: a red run on an older head cost 5 to 7 calls on 2026-10-27, on the cmux-bot
+    installation's 5000 an hour, which ran out five hours in a row that night. act() still reads
+    the pull request again after classifying a run that was current: it may move or close while
+    the logs are read, and the re-run is decided on that later read."""
+    pr, pull = pulled
+    if not pr or (pull.get("state") != "open" and not pull.get("merged_at")):
+        return True
+    return str((pull.get("head") or {}).get("sha") or "") != str(run.get("head_sha") or "")
+
+
+def bare_report(run: Mapping) -> dict:
+    """The report of a run whose jobs were not read (moved_past()): act() only skips or marks pending."""
+    return {"run_id": int(run["id"]), "attempt": int(run.get("run_attempt") or 1),
+            "run_url": run.get("html_url"), "head_sha": run.get("head_sha"),
+            "conclusion": run.get("conclusion"), "jobs": [], "macos_ran": False, "macos_blocked": ""}
+
+
+def gate(gh: GitHub | None, run: Mapping) -> tuple[bool, str]:
+    """Whether `act` could write anything for this run, read on the job's own GITHUB_TOKEN: no App key, so the
+    gate job runs on the warm Linux pool and `attribute` (which holds the cmux-bot key and so runs on a one-job
+    secret JIT VM) is started only when it could. Most sampled attribute runs said "skipped: nothing reported on
+    this pull request": a green run into NEXT_BASE whose pull request has no comment of this bot's (act()'s reports_only_where_commented branch, green_next_report()).
+
+    Only that case says False, decided by the same rule act() uses (a comment by pr_status.BOTS holding MARKER),
+    with one comments read (gh.comments, as act() makes). Anything else, or anything unread, says True."""
+    if run.get("conclusion") == "cancelled" and gh is not None:
+        # A cancelled run its pull request has moved past (a newer head, or closed): main() reads no jobs for it
+        # (moved_past(), bare_report()), and act() can then only mark this bot's own comment pending, or skip.
+        # Most controller dispatches are these: 81 of the 120 attribute runs queued on 2026-12-14 08:47Z were for
+        # cancelled runs, waiting behind each other on the secret JIT pool.
+        try:
+            pr, pull = run_pull(gh, run)
+            if moved_past(run, (pr, pull)):
+                if not pr or pull.get("state") != "open":
+                    return False, "cancelled, and its pull request is closed or not found: nothing to update"
+                if not any(MARKER in str(c.get("body") or "") and (c.get("user") or {}).get("login") in pr_status.BOTS
+                           for c in gh.comments(pr)):
+                    return False, f"cancelled, #{pr} moved past it and has no comment of this bot's"
+                return True, f"cancelled, #{pr} moved past it: attribute marks this bot's comment pending"
+        except Exception as error:  # noqa: BLE001 - any failure to read means attribute decides
+            return True, f"cancelled run's pull request unreadable ({code(error)}): attribute reads it"
+    if run.get("conclusion") != "success":
+        return True, f"concluded {run.get('conclusion')}: attribute reads the failures"
+    repo = gh.repo if gh else os.environ.get("GITHUB_REPOSITORY", "")
+    base = run_base(run, repo)
+    if base != NEXT_BASE:
+        return True, f"base {base or '(none)'}, not {NEXT_BASE}: attribute reads the jobs (the macOS jobs may not have run)"
+    # The event's own pull request only (pr_number's REST lookup is attribute's to make).
+    pr = next((int(p["number"]) for p in run.get("pull_requests") or []
+               if str(((p.get("base") or {}).get("repo") or {}).get("url", "")).lower().endswith(f"/repos/{repo.lower()}")),
+              None)
+    if not pr:
+        return True, "no pull request in the event: attribute looks it up"
+    if gh is None:
+        return True, "no token: attribute reads the comments"
+    try:
+        comments = gh.comments(pr)
+    except Exception as error:  # noqa: BLE001 - any failure to read means attribute decides
+        return True, f"#{pr}'s comments unreadable ({code(error)}): attribute reads them"
+    if any(MARKER in str(c.get("body") or "") and (c.get("user") or {}).get("login") in pr_status.BOTS
+           for c in comments):
+        return True, f"#{pr} has this bot's comment: attribute updates it"
+    return False, f"green into {NEXT_BASE} and #{pr} has no comment of this bot's ({len(comments)} comments)"
 
 
 def act_requested(gh: GitHub, writer: Writer, run: Mapping) -> dict:
@@ -1141,7 +1327,7 @@ def act_requested(gh: GitHub, writer: Writer, run: Mapping) -> dict:
         return {"pr": pr, "rerun": False, "line": "skipped: not the open pull request's head"}
     # The comments first: without this bot's comment there is nothing to mark, and the pull
     # request is not read.
-    existing = [c for c in gh.comments(pr) if (c.get("user") or {}).get("login") == BOT]
+    existing = [c for c in gh.comments(pr) if (c.get("user") or {}).get("login") in pr_status.BOTS]
     if not any(MARKER in str(c.get("body") or "") for c in existing):
         return {"pr": pr, "rerun": False, "line": "nothing to mark"}
     pull = gh.pull(pr)
@@ -1174,6 +1360,8 @@ def main(argv: list[str]) -> int:
     classify.add_argument("--run-id", type=int)
     classify.add_argument("--log", action="append", default=[],
                           help="classify these saved job logs instead of a run (repeatable)")
+    gate_parser = sub.add_parser("gate", help="whether act could write anything for the run (GITHUB_OUTPUT need=)")
+    gate_parser.add_argument("--run-id", type=int, help="default: the workflow_run event (a controller dispatch names its run)")
     run_act = sub.add_parser("act", help="classify, then write the summary and PR comment and re-run machine failures")
     run_act.add_argument("--run-id", type=int, help="default: the workflow_run event")
     run_act.add_argument("--dry-run", action="store_true", help="print the writes instead of making them")
@@ -1184,7 +1372,20 @@ def main(argv: list[str]) -> int:
             print(json.dumps({"log": path, **classify_text(Path(path).read_text(errors="replace"))}))
         return 0
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
-    gh = GitHub(args.repo, token) if token else None
+    # READ_TOKEN (an App's, with its own budget) makes the reads; writes, the re-run above all,
+    # stay on GH_TOKEN (guard_attribution.GitHub).
+    gh = GitHub(args.repo, token, read_token=os.environ.get("READ_TOKEN") or "") if token else None
+    if args.command == "gate":
+        try:
+            need, why = gate(gh, load_run(gh if args.run_id else None, args.run_id))
+        except (SystemExit, Exception) as error:  # noqa: BLE001 - the gate never fails: attribute decides
+            need, why = True, f"could not read the event ({code(error)})"
+        output = os.environ.get("GITHUB_OUTPUT")
+        if output:
+            with open(output, "a", encoding="utf-8") as handle:
+                handle.write(f"need={'true' if need else 'false'}\n")
+        print(f"need={'true' if need else 'false'}: {why}", flush=True)
+        return 0
     run = load_run(gh, args.run_id)
     if gh is None:
         raise SystemExit("set GH_TOKEN")
@@ -1195,13 +1396,20 @@ def main(argv: list[str]) -> int:
         for entry in writer.log:
             print(entry)
         print(json.dumps(result))
-        print(f"api calls: {gh.calls}")
+        print(f"api calls: {gh.calls} (read token: {gh.read_calls})")
         return 0
     if run.get("conclusion") not in ("success", "failure", "cancelled"):
         print(f"run {run.get('id')} concluded {run.get('conclusion')}; nothing to attribute")
         return 0
-    # A green run's jobs are read too (no logs): its macOS jobs may never have run.
-    report = classify_run(gh, run)
+    # A green run's jobs are read too (no logs): its macOS jobs may never have run. Into
+    # feat-cmux-next they never do, by design, so there the comments are read first instead.
+    # A red or cancelled run whose pull request has moved on or closed: its jobs and logs change
+    # nothing (moved_past()). Green runs read only the comments already (act()).
+    if (args.command == "act" and run.get("conclusion") != "success"
+            and moved_past(run, run_pull(gh, run))):
+        report = bare_report(run)
+    else:
+        report = (green_next_report(gh, run) if args.command == "act" else None) or classify_run(gh, run)
     if args.command == "classify":
         print(json.dumps(report, indent=2))
         return 0
@@ -1210,7 +1418,7 @@ def main(argv: list[str]) -> int:
     for entry in writer.log:
         print(entry)
     print(json.dumps({**result, "jobs": [(j["name"], j["verdict"], j["signature"]) for j in report["jobs"]]}))
-    print(f"api calls: {gh.calls}")
+    print(f"api calls: {gh.calls} (read token: {gh.read_calls})")
     return 0
 
 

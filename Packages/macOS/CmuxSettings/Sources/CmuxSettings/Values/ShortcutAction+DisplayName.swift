@@ -35,6 +35,7 @@ extension ShortcutAction {
         case .goToWorkspace: return "Go to Workspace…"
         case .commandPalette: return String(localized: "menu.file.commandPalette", defaultValue: "Command Palette…")
         case .agentInbox: return String(localized: "shortcut.agentInbox.label", defaultValue: "Show Agent Inbox")
+        case .openChief: return String(localized: "shortcut.openChief.label", defaultValue: "Open Chief")
         case .commandPaletteNext: return "Command Palette: Next"
         case .commandPalettePrevious: return "Command Palette: Previous"
         case .sendFeedback: return "Send Feedback"
@@ -85,6 +86,10 @@ extension ShortcutAction {
         case .focusHistoryForward: return "Focus Forward"
         case .focusHistoryLast:
             return String(localized: "shortcut.focusHistoryLast.label", defaultValue: "Focus Last")
+        case .focusHistoryLastSurface:
+            return String(localized: "shortcut.focusHistoryLastSurface.label", defaultValue: "Focus Last Surface")
+        case .focusHistoryLastWorkspace:
+            return String(localized: "shortcut.focusHistoryLastWorkspace.label", defaultValue: "Focus Last Workspace")
         case .selectWorkspaceByNumber: return "Select Workspace 1…9"
         case .renameTab: return "Rename Tab"
         case .renameWorkspace: return "Rename Workspace"

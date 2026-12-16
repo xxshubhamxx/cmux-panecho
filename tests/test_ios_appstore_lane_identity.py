@@ -16,6 +16,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import textwrap
 import threading
 import urllib.parse
 import zipfile
@@ -34,6 +35,12 @@ APPSTORE_CLOUD_VPN_BUNDLE_ID = f"{APPSTORE_BUNDLE_ID}.CloudVPN"
 APPSTORE_CLOUD_VPN_PROFILE_NAME = "cmux App Store CloudVPN Distribution"
 BETA_BUNDLE_ID = "dev.cmux.app.beta"
 BETA_APP_ID = f"{TEAM_ID}.{BETA_BUNDLE_ID}"
+CLASSIC_BUNDLE_ID = "dev.cmux.app.classic"
+CLASSIC_APP_ID = f"{TEAM_ID}.{CLASSIC_BUNDLE_ID}"
+CLASSIC_EXTENSION_BUNDLE_ID = f"{CLASSIC_BUNDLE_ID}.NotificationService"
+# A stand-in for the cmux CLASSIC App Store Connect app id (a repository variable).
+CLASSIC_ASC_APP_ID = "6799000001"
+CLASSIC_MARKETING_VERSION = "1.0.0"
 ASC_APP_ID = "6783338052"
 ASC_VERSION_ID = "version-1.0.0"
 ASC_BUILD_ID = "build-1.0.0"
@@ -179,6 +186,13 @@ def profile_for_bundle(bundle_id):
         source = EXTENSION_PROFILE
     elif bundle_id == APPSTORE_CLOUD_VPN_BUNDLE_ID:
         source = APPSTORE_CLOUD_VPN_PROFILE
+    elif bundle_id and bundle_id != APPSTORE_BUNDLE_ID and not bundle_id.endswith((".NotificationService", ".CloudVPN")):
+        # Another App Store record (cmux CLASSIC): the same capabilities,
+        # bound to its own app id and keychain group.
+        source = dict(APPSTORE_PROFILE)
+        source["Entitlements"] = dict(APPSTORE_PROFILE["Entitlements"])
+        source["Entitlements"]["application-identifier"] = f"{{TEAM_ID}}.{{bundle_id}}"
+        source["Entitlements"]["keychain-access-groups"] = [f"{{TEAM_ID}}.{{bundle_id}}"]
     else:
         source = APPSTORE_PROFILE
     if os.environ.get("CMUX_FAKE_PROFILE_MISSING_TIME_SENSITIVE") != "1":
@@ -462,6 +476,7 @@ if "archive" in args:
             "CMUXIrohBrokerBaseURL": setting("CMUX_IROH_BROKER_BASE_URL=") or "https://cmux.com",
             "CMUXPresenceBaseURL": setting("CMUX_PRESENCE_BASE_URL=") or "https://presence.cmux.dev",
             "CMUXDevTag": setting("CMUX_DEV_TAG="),
+            "CMUXAppStoreBuild": setting("CMUX_APPSTORE_BUILD="),
             # A manual archive builds with code signing disabled, so
             # $(AppIdentifierPrefix) expands to "" and the group bakes as the
             # bare bundle id, the exact mis-bake that made TestFlight builds
@@ -494,12 +509,17 @@ if "-exportArchive" in args:
     export_path = Path(after("-exportPath"))
     export_options = Path(after("-exportOptionsPlist"))
     shutil.copyfile(export_options, os.environ["CMUX_FAKE_EXPORT_OPTIONS_COPY"])
+    export_options_data = plistlib.loads(export_options.read_bytes())
+    export_profiles = export_options_data.get("provisioningProfiles", {{}})
     app_info = next((archive / "Products" / "Applications").glob("*.app/Info.plist"))
     archived_info = plistlib.loads(app_info.read_bytes())
     bundle_id = archived_info["CFBundleIdentifier"]
     payload_root = export_path / "Payload"
     app = payload_root / "cmux.app"
     write_plist(app / "Info.plist", archived_info)
+    archived_plugins = app_info.parent / "PlugIns"
+    for archived_extension in sorted(archived_plugins.glob("*.appex")):
+        shutil.copytree(archived_extension, app / "PlugIns" / archived_extension.name)
     extension = app / "PlugIns" / "NotificationService.appex"
     write_plist(
         extension / "Info.plist",
@@ -510,12 +530,19 @@ if "-exportArchive" in args:
         }},
     )
     cloud_vpn = app / "PlugIns" / "CloudVPN.appex"
-    write_plist(
-        cloud_vpn / "Info.plist",
-        {{
-            "CFBundleIdentifier": f"{{bundle_id}}.CloudVPN",
-        }},
-    )
+    # Keep a CloudVPN directory in the fake export even when the App Store
+    # export options omit its profile. This models a stale exporter artifact so
+    # the lane's post-export strip is exercised instead of making the test pass
+    # only because the fixture silently omitted the extension.
+    if (
+        bundle_id == APPSTORE_BUNDLE_ID or f"{{bundle_id}}.CloudVPN" in export_profiles
+    ) and not cloud_vpn.exists():
+        write_plist(
+            cloud_vpn / "Info.plist",
+            {{
+                "CFBundleIdentifier": f"{{bundle_id}}.CloudVPN",
+            }},
+        )
     if os.environ.get("CMUX_FAKE_EMBED_INVALID_FRAMEWORK_SHELL") == "1":
         write_plist(
             app / "Frameworks" / "Iroh.framework" / "Info.plist",
@@ -536,8 +563,9 @@ if "-exportArchive" in args:
     profile_marker = "beta profile" if bundle_id == BETA_BUNDLE_ID else "fake profile"
     (app / "embedded.mobileprovision").write_text(profile_marker, encoding="utf-8")
     (extension / "embedded.mobileprovision").write_text("extension profile", encoding="utf-8")
-    (cloud_vpn / "embedded.mobileprovision").write_text("cloud vpn profile", encoding="utf-8")
-    write_plist(cloud_vpn / "FakeSignedEntitlements.plist", entitlements_for_bundle(f"{{bundle_id}}.CloudVPN"))
+    if cloud_vpn.exists():
+        (cloud_vpn / "embedded.mobileprovision").write_text("cloud vpn profile", encoding="utf-8")
+        write_plist(cloud_vpn / "FakeSignedEntitlements.plist", entitlements_for_bundle(f"{{bundle_id}}.CloudVPN"))
     # upload-testflight.sh refuses IPAs without Symbols/*.symbols.
     symbols_root = export_path / "Symbols"
     symbols_root.mkdir(parents=True, exist_ok=True)
@@ -616,7 +644,7 @@ if args[:3] == ["find-identity", "-v", "-p"]:
     print(f'  1) ABCDEF "{{IDENTITY}}"')
     sys.exit(0)
 if len(args) >= 2 and args[0] == "cms" and args[1] == "-D":
-    profile = profile_for_bundle(APPSTORE_BUNDLE_ID)
+    profile = profile_for_bundle(os.environ.get("CMUX_FAKE_APP_BUNDLE_ID") or APPSTORE_BUNDLE_ID)
     if "-i" in args:
         source = Path(args[args.index("-i") + 1])
         if source.exists():
@@ -673,6 +701,14 @@ if log:
     Path(log).open("a", encoding="utf-8").write(json.dumps(sys.argv[1:]) + "\\n")
 
 args = sys.argv[1:]
+if "--help" in args:
+    # asc 5 names the build selector --build-id; the Homebrew asc 2.x bottle
+    # that CI runners install still names it --build.
+    flag = os.environ.get("CMUX_FAKE_ASC_BUILD_FLAG", "--build-id")
+    print("FLAGS")
+    print(f"  {flag:<14} Build ID to attach")
+    sys.exit(0)
+
 if args[:2] == ["apps", "view"]:
     app_id = args[args.index("--id") + 1]
     print(json.dumps({
@@ -703,6 +739,9 @@ def _base_env(tmp: Path, fakebin: Path) -> dict[str, str]:
         "IOS_APPSTORE_APP_ID",
         "IOS_APPSTORE_BUNDLE_ID",
         "IOS_APPSTORE_BUNDLE_IDENTIFIER",
+        "IOS_CLASSIC_BUNDLE_ID",
+        "CMUX_FAKE_APP_BUNDLE_ID",
+        "CMUX_IOS_ALLOW_CLASSIC_APPSTORE_UPLOAD",
     ):
         env.pop(key, None)
     env["CMUX_FAKE_XCODEBUILD_LOG"] = str(tmp / "xcodebuild.jsonl")
@@ -715,7 +754,7 @@ def _base_env(tmp: Path, fakebin: Path) -> dict[str, str]:
     # profile (#12935); the lane refuses to export without the name.
     env["IOS_APPSTORE_EXTENSION_PROVISIONING_PROFILE_NAME"] = APPSTORE_EXTENSION_PROFILE_NAME
     env["IOS_APPSTORE_EXTENSION_PROVISIONING_PROFILE_BASE64"] = base64.b64encode(b"extension profile").decode()
-    env["IOS_APPSTORE_ENABLE_CLOUD_VPN"] = "1"
+    env["IOS_APPSTORE_ENABLE_CLOUD_VPN"] = "0"
     env["IOS_APPSTORE_CLOUD_VPN_PROVISIONING_PROFILE_NAME"] = APPSTORE_CLOUD_VPN_PROFILE_NAME
     env["IOS_APPSTORE_CLOUD_VPN_PROVISIONING_PROFILE_BASE64"] = base64.b64encode(b"cloud vpn profile").decode()
     env["IOS_BETA_EXTENSION_PROVISIONING_PROFILE_NAME"] = "cmux Beta Notification Service Distribution"
@@ -826,6 +865,7 @@ def _write_fake_archive(path: Path, *, bundle_id: str, build_number: str, market
         "CFBundleIdentifier": bundle_id,
         "CFBundleVersion": build_number,
         "CFBundleShortVersionString": marketing_version,
+        "CMUXAppStoreBuild": "",
         **PRODUCTION_RUNTIME_ORIGINS,
     }
     (path).mkdir(parents=True, exist_ok=True)
@@ -1178,6 +1218,37 @@ def test_upload_beta_archive_path_accepts_marketing_version_override(tmp: Path, 
     )
 
 
+def test_upload_appstore_rejects_unmarked_reused_archive(tmp: Path, fakebin: Path) -> None:
+    archive = tmp / "cmux-appstore.xcarchive"
+    _write_fake_archive(
+        archive,
+        bundle_id=APPSTORE_BUNDLE_ID,
+        build_number="20260710041748",
+        marketing_version=APPSTORE_MARKETING_VERSION,
+    )
+    env = _base_env(tmp, fakebin)
+    env["CMUX_IOS_UPLOAD_DIR"] = str(tmp / "upload")
+    result = _run(
+        [
+            "bash",
+            str(ROOT / "ios" / "scripts" / "upload-app-store.sh"),
+            "--archive-path",
+            str(archive),
+            "--signing",
+            "manual",
+            "--export-only",
+        ],
+        env=env,
+        tmp=tmp,
+        log_failure=False,
+    )
+    _check(result.returncode != 0, "App Store rejects a reused archive without the VPN-free build marker")
+    _check(
+        "CMUXAppStoreBuild=YES" in result.stderr,
+        "unmarked App Store archive error names the required build marker",
+    )
+
+
 def test_upload_beta_auto_version_uses_checked_in_beta_floor(tmp: Path, fakebin: Path) -> None:
     isolated_repo = _copy_isolated_ios_upload_repo(tmp / "isolated")
     expected_version = _bump_patch(BETA_MARKETING_VERSION)
@@ -1344,6 +1415,18 @@ def test_upload_appstore_lane_uses_production_bundle_id(tmp: Path, fakebin: Path
         "CMUX_CRASH_REPORTING_ENABLED=YES" in archive_call,
         "App Store archive keeps crash reporting enabled",
     )
+    _check(
+        "SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) CMUX_APPSTORE" in archive_call,
+        "App Store archive adds the VPN-free condition on top of each target's own conditions",
+    )
+    _check(
+        "SWIFT_ACTIVE_COMPILATION_CONDITIONS=CMUX_APPSTORE" not in archive_call,
+        "App Store archive does not replace package conditions such as swift-crypto's CRYPTO_IN_SWIFTPM",
+    )
+    _check(
+        "CMUX_APPSTORE_BUILD=YES" in archive_call,
+        "App Store archive carries the VPN-free build marker",
+    )
     for build_arg in PRODUCTION_RUNTIME_BUILD_ARGS:
         _check(build_arg in archive_call, f"App Store archive stamps {build_arg.split('=', 1)[0]}")
     _check(
@@ -1365,10 +1448,7 @@ def test_upload_appstore_lane_uses_production_bundle_id(tmp: Path, fakebin: Path
         profiles.get(APPSTORE_EXTENSION_BUNDLE_ID) == APPSTORE_EXTENSION_PROFILE_NAME,
         "export options map the notification extension to its App Store profile",
     )
-    _check(
-        profiles.get(APPSTORE_CLOUD_VPN_BUNDLE_ID) == APPSTORE_CLOUD_VPN_PROFILE_NAME,
-        "export options map CloudVPN to its packet-tunnel App Store profile",
-    )
+    _check(APPSTORE_CLOUD_VPN_BUNDLE_ID not in profiles, "export options omit the disabled CloudVPN profile")
     _check("com.cmuxterm.app" not in profiles, "export options do not include the retired app id")
 
     ipa_line = next(line for line in result.stdout.splitlines() if line.startswith("IPA_PATH="))
@@ -1389,14 +1469,13 @@ def test_upload_appstore_lane_uses_production_bundle_id(tmp: Path, fakebin: Path
             in zf.namelist()
             else {}
         )
-        cloud_vpn_entitlements = plistlib.loads(
-            zf.read("Payload/cmux.app/PlugIns/CloudVPN.appex/FakeSignedEntitlements.plist")
-        )
+        members = set(zf.namelist())
     _check(info.get("CFBundleIdentifier") == APPSTORE_BUNDLE_ID, "final signed IPA Info.plist is com.cmux.app")
     _check(
         info.get("CMUXKeychainAccessGroup") == APPSTORE_APP_ID,
         "final signed App Store IPA Info.plist carries the exact App Store keychain group",
     )
+    _check(info.get("CMUXAppStoreBuild") == "YES", "final signed App Store IPA carries the VPN-free build marker")
     _check(
         extension_info.get("CMUXKeychainAccessGroup") == APPSTORE_APP_ID,
         "notification extension Info.plist carries the exact App Store keychain group",
@@ -1406,14 +1485,8 @@ def test_upload_appstore_lane_uses_production_bundle_id(tmp: Path, fakebin: Path
         "notification extension signature carries the exact App Store keychain group",
     )
     _check(
-        cloud_vpn_entitlements.get("application-identifier")
-        == f"{TEAM_ID}.{APPSTORE_CLOUD_VPN_BUNDLE_ID}",
-        "CloudVPN signature carries its exact App Store application identifier",
-    )
-    _check(
-        cloud_vpn_entitlements.get("com.apple.developer.networking.networkextension")
-        == ["packet-tunnel-provider"],
-        "CloudVPN signature carries the packet-tunnel-provider entitlement",
+        "Payload/cmux.app/PlugIns/CloudVPN.appex/Info.plist" not in members,
+        "final signed App Store IPA omits the system-VPN extension",
     )
     _check(
         info.get("CFBundleShortVersionString") == APPSTORE_MARKETING_VERSION,
@@ -1438,21 +1511,327 @@ def test_official_testflight_workflow_publishes_generated_notes() -> None:
         "      - name: Archive, export, and upload to App Store Connect", 1
     )[1].split("      - name: Record completed upload before group assignment", 1)[0]
     _check(
-        "ARGS=(--lane appstore --signing manual)" in upload_step,
-        "official cmux.app TestFlight upload keeps the changelog notes path as the no-base fallback",
+        "ARGS=(--lane classic --signing manual)" in upload_step,
+        "cmux CLASSIC TestFlight upload uses the classic lane and keeps the changelog notes path as the no-base fallback",
     )
     _check(
         '--notes-from-range "$LAST_UPLOAD_SHA"' in upload_step,
-        "official cmux.app TestFlight upload generates What to Test notes from the commits since the previous upload",
+        "cmux CLASSIC TestFlight upload generates What to Test notes from the commits since the previous upload",
     )
     _check(
         "--skip-notes" not in upload_step,
-        "official cmux.app TestFlight upload does not suppress What to Test notes",
+        "cmux CLASSIC TestFlight upload does not suppress What to Test notes",
     )
+    _check(
+        "--lane appstore" not in workflow and "6783338052" not in workflow.split("\njobs:", 1)[1].replace(
+            '[ "$CLASSIC_APP_ID" = "6783338052" ]', ""
+        ).replace("IOS_CLASSIC_ASC_APP_ID is 6783338052", ""),
+        "cmux CLASSIC workflow never targets the com.cmux.app record except to refuse it",
+    )
+    _check(
+        "--bundle-id dev.cmux.app.classic" in workflow and "--bundle-id com.cmux.app" not in workflow,
+        "cmux CLASSIC workflow assigns the classic bundle's builds",
+    )
+
+
+def test_production_workflow_refuses_the_classic_app() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "ios-app-store.yml").read_text(encoding="utf-8")
+    archive, signer = workflow.split("\n  upload-and-validate:", 1)
+    gate = "if: github.ref == 'refs/heads/main' && github.repository == 'manaflow-ai/cmux' && github.event_name == 'workflow_dispatch'"
+    _check(gate in archive and gate in signer, "only a main dispatch in this repository can build or sign")
+    _check("environment: release" in signer and "needs: [archive, runners]" in signer and "${{ secrets." not in archive,
+           "only the protected signer receives credentials after an unsigned build")
+    for job, var in [(archive, "INPUT_REF"), (signer, "SHA")]:
+        guard = f'git merge-base --is-ancestor "${var}" origin/feat-cmux-next'
+        checkout = f'git checkout --detach "${var}"'
+        app_checkout = job.split("      - name: Checkout the app source", 1)[1].split("      - name:", 1)[0]
+        _check("fetch-depth: 1024" in app_checkout and "filter: blob:none" in app_checkout
+               and "git fetch --no-tags --depth=1 --filter=blob:none origin feat-cmux-next-tabs-kit:" in job,
+               "both jobs limit app history and fetch only the shared-package tips")
+        _check(guard in job and checkout in job and job.index(guard) < job.index(checkout)
+               and "ref: refs/heads/feat-cmux-next" in job,
+               "the exact app commit must be merged into NEXT before checkout")
+        _check("cmux-next-ios/scripts/testflight-build.sh" in job and "--config AppStore" in job
+               and "--bundle-id com.cmux.app" in job and "ASC_APP_ID: '6783338052'" in job
+               and "upload-app-store.sh" not in job and "upload-testflight.sh" not in job,
+               "only NEXT ships on the cmux App Store record")
+    _check("--unsigned --no-asc" in archive and "--from-archive" in signer and "--upload" in signer,
+           "only the signer uploads the verified archive")
+    _check(not any(word in workflow for word in ("release_when_approved", "submit_for_review", "review submit",
+                                                  "--release-type", "versions create", "versions update")),
+           "dispatch cannot submit for review or release")
+
+
+def test_production_archive_identity(tmp: Path) -> None:
+    workflow = (ROOT / ".github" / "workflows" / "ios-app-store.yml").read_text(encoding="utf-8")
+    step = workflow.split("      - name: Verify archive identity", 1)[1].split("      - name:", 1)[0]
+    script = textwrap.dedent(step[step.index("          plist="):])
+    info = tmp / "archive/CmuxMobileApp.xcarchive/Products/Applications/CmuxMobileApp.app/Info.plist"
+    info.parent.mkdir(parents=True)
+    fields = dict(CFBundleIdentifier="com.cmux.app", CFBundleShortVersionString="1.0.1",
+                  CFBundleVersion="20261214000000", CmuxMobileSourceCommit="a" * 40)
+    env = dict(RUNNER_TEMP=str(tmp), SHA=fields["CmuxMobileSourceCommit"],
+               VERSION=fields["CFBundleShortVersionString"], FINAL_BUILD_NUMBER=fields["CFBundleVersion"])
+    # Run the exact guard on Linux as well as macOS without relying on a system plutil.
+    shim = """plutil() { python3 -c 'import plistlib, sys; print(plistlib.load(open(sys.argv[2], "rb"))[sys.argv[1]])' "$2" "$4"; }
+"""
+    for key in [None, *fields]:
+        info.write_bytes(plistlib.dumps({**fields, **({key: "wrong"} if key else {})}))
+        result = subprocess.run(["bash", "-c", shim + script], env={**env, "PATH": os.environ["PATH"]}, capture_output=True)
+        _check((result.returncode == 0) == (key is None), f"production archive validates {key or 'matching fields'}")
+
+
+def test_production_release_credential_scope() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "ios-app-store.yml").read_text(encoding="utf-8")
+    step = workflow.split("      - name: Check release credential scope", 1)[1].split("      - name:", 1)[0]
+    guard = textwrap.dedent(step.split("run: |", 1)[1].split("          umask", 1)[0])
+    release = dict(SHA="20fd573c6c50db9752cb042f688174b1a39fbedc", VERSION="1.0.2",
+                   FINAL_BUILD_NUMBER="20261216014911", ASC_API_KEY_ID="EXAMPLE123",
+                   ASC_API_ISSUER_ID="94d76068-119d-45cd-8700-86eb7a1a6235", ASC_API_KEY_P8_BASE64="fixture")
+    for change, allowed in [({}, True), ({"SHA": "b" * 40}, False), ({"VERSION": "1.0.3"}, False),
+                            ({"FINAL_BUILD_NUMBER": "20261216014912"}, False), ({"ASC_API_KEY_ID": ""}, False),
+                            ({"ASC_API_KEY_ID": "../invalid"}, False), ({"ASC_API_ISSUER_ID": "wrong"}, False),
+                            ({"ASC_API_KEY_P8_BASE64": ""}, False),
+                            ({"ASC_API_KEY_ID": "RUML2V4CW7", "VERSION": "1.0.2"}, True),
+                            ({"ASC_API_KEY_ID": "RUML2V4CW7", "ASC_API_ISSUER_ID": "wrong"}, False)]:
+        result = subprocess.run(["bash", "-c", guard], env={**release, **change}, capture_output=True)
+        _check((result.returncode == 0) == allowed, f"release credential scope for {list(change)}")
+
+
+def test_production_dispatch_inputs() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "ios-app-store.yml").read_text(encoding="utf-8")
+    step = workflow.split("      - name: Validate dispatch inputs", 1)[1].split("      - name:", 1)[0]
+    script = textwrap.dedent(step.split("run: |", 1)[1])
+    good = dict(INPUT_SHA="a" * 40, INPUT_VERSION="1.0.1", INPUT_BUILD_NUMBER="20261214000000")
+    for changed in ({}, {"INPUT_SHA": ""}, {"INPUT_SHA": "main"}, {"INPUT_SHA": "f" * 39},
+                    {"INPUT_VERSION": "1.0"}, {"INPUT_VERSION": "1.0.1\nsha=bad"},
+                    {"INPUT_BUILD_NUMBER": "123.4"}, {"INPUT_BUILD_NUMBER": ""}):
+        result = subprocess.run(["bash", "-c", script], env={**good, **changed}, capture_output=True)
+        _check((result.returncode == 0) == (not changed), f"production dispatch validates {changed or 'valid inputs'}")
+
+
+def test_upload_appstore_refuses_classic_upload_without_override(tmp: Path, fakebin: Path) -> None:
+    env = _asc_upload_env(tmp, fakebin)
+    env["CMUX_IOS_UPLOAD_DIR"] = str(tmp / "upload")
+    env["CMUX_BUILD_NUMBER_OUT_FILE"] = str(tmp / "build-number.txt")
+    result = _run(
+        ["bash", str(ROOT / "ios" / "scripts" / "upload-app-store.sh"), "--signing", "manual", "--skip-notes"],
+        env=env,
+        tmp=tmp,
+        log_failure=False,
+    )
+    _check(result.returncode != 0, "appstore lane refuses to upload the classic app to com.cmux.app")
+    _check("now ships cmux-next" in result.stderr, "appstore refusal says com.cmux.app ships cmux-next")
+    asc_log = tmp / "asc.jsonl"
+    calls = asc_log.read_text(encoding="utf-8").splitlines() if asc_log.exists() else []
+    _check(not any('"upload"' in line for line in calls), "appstore refusal happens before any upload call")
+
+
+def _classic_env(tmp: Path, fakebin: Path) -> dict[str, str]:
+    env = _base_env(tmp, fakebin)
+    env["CMUX_FAKE_APP_BUNDLE_ID"] = CLASSIC_BUNDLE_ID
+    env["CMUX_FAKE_ASC_APP_BUNDLE_ID"] = CLASSIC_BUNDLE_ID
+    env["IOS_APPSTORE_PROVISIONING_PROFILE_NAME"] = "cmux App Store CI dev.cmux.app.classic ABCDEF12"
+    env["IOS_APPSTORE_EXTENSION_PROVISIONING_PROFILE_NAME"] = "cmux Classic Notification Service CI"
+    env["CMUX_IOS_UPLOAD_DIR"] = str(tmp / "upload")
+    env["CMUX_BUILD_NUMBER_OUT_FILE"] = str(tmp / "build-number.txt")
+    env["CMUX_TESTFLIGHT_NOTES_REQUEST_FILE"] = str(tmp / "testflight-notes-request.json")
+    return env
+
+
+def test_upload_classic_lane_builds_the_classic_identity(tmp: Path, fakebin: Path) -> None:
+    env = _classic_env(tmp, fakebin)
+    result = _run(
+        [
+            "bash", str(ROOT / "ios" / "scripts" / "upload-testflight.sh"),
+            "--lane", "classic", "--signing", "manual", "--export-only", "--build-number", "20261113120000",
+        ],
+        env=env,
+        tmp=tmp,
+    )
+    _check(result.returncode == 0, "classic export-only lane succeeds with fake Apple tools")
+    _check(
+        f"signed IPA bundle identity verified: {CLASSIC_BUNDLE_ID}" in result.stdout,
+        "classic signed IPA identity gate passes for dev.cmux.app.classic",
+    )
+    archive_call = next(
+        call
+        for call in (json.loads(line) for line in (tmp / "xcodebuild.jsonl").read_text(encoding="utf-8").splitlines())
+        if "archive" in call
+    )
+    for expected, label in (
+        (f"CMUX_APP_BUNDLE_IDENTIFIER={CLASSIC_BUNDLE_ID}", "stamps dev.cmux.app.classic"),
+        (f"CMUX_HOST_BUNDLE_IDENTIFIER={CLASSIC_BUNDLE_ID}", "stamps the classic host id"),
+        (f"CMUX_NOTIFICATION_SERVICE_BUNDLE_IDENTIFIER={CLASSIC_EXTENSION_BUNDLE_ID}", "stamps the classic notification extension id"),
+        ("PRODUCT_DISPLAY_NAME=cmux CLASSIC", "names the app cmux CLASSIC"),
+        (f"MARKETING_VERSION={CLASSIC_MARKETING_VERSION}", "stamps the classic marketing version"),
+        ("CMUX_APPSTORE_BUILD=YES", "builds the VPN-free App Store binary"),
+        ("CMUX_APP_CODE_SIGN_ENTITLEMENTS=Config/cmux-appstore-release.entitlements", "uses the App Store entitlements"),
+        ("CMUX_CLOUD_VPN_PROVIDER_BUNDLE_IDENTIFIER=", "omits the CloudVPN provider"),
+    ):
+        _check(expected in archive_call, f"classic archive {label}")
+    for build_arg in PRODUCTION_RUNTIME_BUILD_ARGS:
+        _check(build_arg in archive_call, f"classic archive stamps {build_arg.split('=', 1)[0]}")
+    _check(
+        not any(APPSTORE_BUNDLE_ID + "" == arg.split("=", 1)[-1] for arg in archive_call),
+        "classic archive never stamps com.cmux.app",
+    )
+
+    export_options = plistlib.loads((tmp / "ExportOptions.plist").read_bytes())
+    profiles = export_options.get("provisioningProfiles", {})
+    _check(
+        profiles.get(CLASSIC_BUNDLE_ID) == env["IOS_APPSTORE_PROVISIONING_PROFILE_NAME"],
+        "classic export maps the installed App Store profile to dev.cmux.app.classic",
+    )
+    _check(
+        profiles.get(CLASSIC_EXTENSION_BUNDLE_ID) == env["IOS_APPSTORE_EXTENSION_PROVISIONING_PROFILE_NAME"],
+        "classic export maps the notification extension profile",
+    )
+    _check(set(profiles) == {CLASSIC_BUNDLE_ID, CLASSIC_EXTENSION_BUNDLE_ID}, "classic export maps only the classic identities")
+    _check(export_options.get("testFlightInternalTestingOnly") is True, "classic builds are internal TestFlight only")
+
+    ipa_line = next(line for line in result.stdout.splitlines() if line.startswith("IPA_PATH="))
+    with zipfile.ZipFile(Path(ipa_line.removeprefix("IPA_PATH="))) as zf:
+        info = plistlib.loads(zf.read("Payload/cmux.app/Info.plist"))
+        members = set(zf.namelist())
+        signed = plistlib.loads(zf.read("Payload/cmux.app/FakeSignedEntitlements.plist")) \
+            if "Payload/cmux.app/FakeSignedEntitlements.plist" in members else {}
+    _check(info.get("CFBundleIdentifier") == CLASSIC_BUNDLE_ID, "final classic IPA is dev.cmux.app.classic")
+    _check(info.get("CMUXKeychainAccessGroup") == CLASSIC_APP_ID, "final classic IPA carries keychain group 7WLXT3NR37.dev.cmux.app.classic")
+    _check(
+        signed.get("keychain-access-groups") == [CLASSIC_APP_ID],
+        "classic app is signed with keychain group 7WLXT3NR37.dev.cmux.app.classic",
+    )
+    _check(not any("CloudVPN.appex" in name for name in members), "classic IPA embeds no CloudVPN extension")
+
+
+def test_upload_classic_lane_uploads_to_its_own_record(tmp: Path, fakebin: Path) -> None:
+    env = _classic_env(tmp, fakebin)
+    env.update({key: value for key, value in _asc_upload_env(tmp, fakebin).items() if key.startswith("ASC_")})
+    env["ASC_APP_ID"] = CLASSIC_ASC_APP_ID
+    result = _run(
+        ["bash", str(ROOT / "ios" / "scripts" / "upload-testflight.sh"), "--lane", "classic", "--signing", "manual"],
+        env=env,
+        tmp=tmp,
+    )
+    _check(result.returncode == 0, "classic upload lane succeeds with fake asc")
+    _check(
+        f"configured app record verified: {CLASSIC_ASC_APP_ID} bundle id {CLASSIC_BUNDLE_ID}" in result.stdout,
+        "classic upload verifies the cmux CLASSIC record's bundle id before upload",
+    )
+    calls = [json.loads(line) for line in (tmp / "asc.jsonl").read_text(encoding="utf-8").splitlines()]
+    upload = next(call for call in calls if call[:2] == ["builds", "upload"])
+    _check(upload[upload.index("--app") + 1] == CLASSIC_ASC_APP_ID, "classic upload targets the cmux CLASSIC app id")
+
+
+def test_upload_classic_lane_refuses_the_com_cmux_app_record(tmp: Path, fakebin: Path) -> None:
+    for label, overrides in (
+        ("app id 6783338052", {"ASC_APP_ID": ASC_APP_ID}),
+        ("bundle com.cmux.app", {"IOS_CLASSIC_BUNDLE_ID": APPSTORE_BUNDLE_ID}),
+    ):
+        env = _classic_env(tmp / label.replace(" ", "-"), fakebin)
+        env.update(overrides)
+        result = _run(
+            ["bash", str(ROOT / "ios" / "scripts" / "upload-testflight.sh"), "--lane", "classic", "--export-only"],
+            env=env,
+            tmp=tmp,
+            log_failure=False,
+        )
+        _check(result.returncode == 2 and "ships cmux-next" in result.stderr, f"classic lane refuses {label}")
+    env = _classic_env(tmp / "classic-asc-mismatch", fakebin)
+    env.update({key: value for key, value in _asc_upload_env(tmp / "classic-asc-mismatch", fakebin).items() if key.startswith("ASC_")})
+    env["ASC_APP_ID"] = CLASSIC_ASC_APP_ID
+    env["CMUX_FAKE_ASC_APP_BUNDLE_ID"] = APPSTORE_BUNDLE_ID
+    result = _run(
+        ["bash", str(ROOT / "ios" / "scripts" / "upload-testflight.sh"), "--lane", "classic", "--signing", "manual", "--skip-notes"],
+        env=env,
+        tmp=tmp,
+        log_failure=False,
+    )
+    _check(
+        result.returncode != 0 and "refusing to upload" in result.stderr,
+        "classic lane refuses an app id whose record is com.cmux.app",
+    )
+
+
+def test_profile_installer_creates_an_active_classic_ci_profile(tmp: Path, fakebin: Path) -> None:
+    """The installer's App Store Connect path, for dev.cmux.app.classic.
+
+    A stale INVALID profile with the classic name (left by a run before the
+    bundle's capabilities were enabled) and com.cmux.app's historical
+    "cmux App Store CI <serial>" profile must both be ignored: the installer
+    creates "cmux App Store CI dev.cmux.app.classic <serial>" for the classic
+    bundle.
+    """
+    ascbin = tmp / "ascbin"
+    ascbin.mkdir(parents=True, exist_ok=True)
+    serial = subprocess.run(
+        ["openssl", "x509", "-inform", "DER", "-noout", "-serial"],
+        input=FIXTURE_CERTIFICATE_DER, capture_output=True, check=True,
+    ).stdout.decode().strip().split("=", 1)[1].upper()
+    suffix = serial[-8:]
+    _write_executable(
+        ascbin / "asc",
+        f"""#!/usr/bin/env python3
+import json, os, sys
+from pathlib import Path
+args = sys.argv[1:]
+Path(os.environ["CMUX_FAKE_ASC_LOG"]).open("a").write(json.dumps(args) + "\\n")
+def out(data):
+    print(json.dumps({{"data": data}}))
+if args[:2] == ["bundle-ids", "list"]:
+    out([{{"id": "B-CLASSIC", "attributes": {{"identifier": "{CLASSIC_BUNDLE_ID}"}}}},
+         {{"id": "B-CLASSIC-NSE", "attributes": {{"identifier": "{CLASSIC_EXTENSION_BUNDLE_ID}"}}}},
+         {{"id": "B-APPSTORE", "attributes": {{"identifier": "{APPSTORE_BUNDLE_ID}"}}}}])
+elif args[:2] == ["certificates", "list"]:
+    out([{{"id": "CERT1", "attributes": {{"serialNumber": "{serial}"}}}}])
+elif args[:2] == ["profiles", "list"]:
+    out([{{"id": "P-STALE", "attributes": {{"name": "cmux App Store CI {CLASSIC_BUNDLE_ID} {suffix}", "profileState": "INVALID"}}}},
+         {{"id": "P-APPSTORE", "attributes": {{"name": "cmux App Store CI {suffix}", "profileState": "ACTIVE"}}}}])
+elif args[:2] == ["profiles", "create"]:
+    out({{"id": "P-NEW"}})
+elif args[:2] == ["profiles", "download"]:
+    Path(args[args.index("--output") + 1]).write_text("fake profile")
+""",
+    )
+    env = _base_env(tmp, fakebin)
+    env["PATH"] = f"{ascbin}{os.pathsep}{env['PATH']}"
+    env["CMUX_FAKE_APP_BUNDLE_ID"] = CLASSIC_BUNDLE_ID
+    env["IOS_APPSTORE_BUNDLE_IDENTIFIER"] = CLASSIC_BUNDLE_ID
+    env["IOS_APPSTORE_EXTENSION_BUNDLE_IDENTIFIER"] = CLASSIC_EXTENSION_BUNDLE_ID
+    env.pop("IOS_APPSTORE_EXTENSION_PROVISIONING_PROFILE_BASE64", None)
+    env.pop("IOS_APPSTORE_CLOUD_VPN_PROVISIONING_PROFILE_BASE64", None)
+    env.update({"ASC_API_KEY_ID": "KEY123", "ASC_API_ISSUER_ID": "ISSUER123", "ASC_API_KEY_PATH": str(tmp / "key.p8")})
+    (tmp / "key.p8").write_text("fake p8")
+    env["RUNNER_TEMP"] = str(tmp / "runner")
+    env["HOME"] = str(tmp / "home")
+    env["GITHUB_ENV"] = str(tmp / "github-env")
+    Path(env["RUNNER_TEMP"]).mkdir(parents=True, exist_ok=True)
+    _run(
+        ["bash", str(ROOT / ".github" / "scripts" / "install-app-store-provisioning-profile.sh")],
+        env=env, tmp=tmp, log_failure=False,
+    )
+    calls = [json.loads(line) for line in (tmp / "asc.jsonl").read_text(encoding="utf-8").splitlines()]
+    creates = [call for call in calls if call[:2] == ["profiles", "create"]]
+    _check(bool(creates), "profile installer creates a profile for the classic bundle")
+    host = creates[0] if creates else []
+    _check(
+        host[host.index("--name") + 1] == f"cmux App Store CI {CLASSIC_BUNDLE_ID} {suffix}" if host else False,
+        "classic CI profile is named for its bundle, not com.cmux.app's historical name",
+    )
+    _check(host[host.index("--bundle") + 1] == "B-CLASSIC" if host else False, "classic CI profile targets dev.cmux.app.classic")
+    downloads = [call for call in calls if call[:2] == ["profiles", "download"]]
+    _check(
+        bool(downloads) and downloads[0][downloads[0].index("--id") + 1] == "P-NEW",
+        "installer downloads the new profile, never the stale INVALID or com.cmux.app one",
+    )
+    github_env = Path(env["GITHUB_ENV"]).read_text(encoding="utf-8") if Path(env["GITHUB_ENV"]).exists() else ""
+    _check("IOS_APPSTORE_PROVISIONING_PROFILE_NAME=" in github_env, "installer exports the classic host profile name")
 
 
 def test_upload_appstore_checks_asc_app_bundle_id_before_upload(tmp: Path, fakebin: Path) -> None:
     env = _asc_upload_env(tmp, fakebin)
+    env["CMUX_IOS_ALLOW_CLASSIC_APPSTORE_UPLOAD"] = "1"
     env["CMUX_IOS_UPLOAD_DIR"] = str(tmp / "upload")
     env["CMUX_BUILD_NUMBER_OUT_FILE"] = str(tmp / "build-number.txt")
     env["CMUX_TESTFLIGHT_NOTES_REQUEST_FILE"] = str(tmp / "testflight-notes-request.json")
@@ -1493,6 +1872,7 @@ def test_upload_appstore_checks_asc_app_bundle_id_before_upload(tmp: Path, fakeb
 
 def test_profile_installer_accepts_production_profile_by_default(tmp: Path, fakebin: Path) -> None:
     env = _base_env(tmp, fakebin)
+    env["IOS_APPSTORE_ENABLE_CLOUD_VPN"] = "1"
     # These fixtures select profiles without an imported signing certificate.
     env.pop("IOS_DISTRIBUTION_IDENTITY", None)
     env["RUNNER_TEMP"] = str(tmp / "runner")
@@ -1676,7 +2056,7 @@ def test_validate_appstore_release_prepares_content_rights_and_build(
         None,
     )
     attach_build_call = next(
-        (call for call in asc_calls if call[:2] == ["versions", "attach-build"]),
+        (call for call in asc_calls if call[:2] == ["versions", "attach-build"] and "--help" not in call),
         None,
     )
     validate_call = next(
@@ -1700,7 +2080,7 @@ def test_validate_appstore_release_prepares_content_rights_and_build(
             "attach-build",
             "--version-id",
             ASC_VERSION_ID,
-            "--build",
+            "--build-id",
             ASC_BUILD_ID,
         ],
         "submission preparation attaches the selected build to version 1.0.0",
@@ -1713,6 +2093,38 @@ def test_validate_appstore_release_prepares_content_rights_and_build(
         )
     else:
         _check(False, "submission state is prepared before canonical readiness validation")
+
+
+def test_validate_appstore_release_matches_installed_asc_build_flag(tmp: Path, fakebin: Path) -> None:
+    """CI installs the Homebrew asc bottle (2.x, `--build`); local asc 5 uses `--build-id`."""
+    for flag in ("--build-id", "--build"):
+        run_tmp = tmp / flag.strip("-")
+        env = _base_env(run_tmp, fakebin)
+        env["ASC_APP_ID"] = ASC_APP_ID
+        env["CMUX_FAKE_ASC_BUILD_FLAG"] = flag
+        result = _run(
+            [
+                "bash",
+                str(ROOT / "ios" / "scripts" / "validate-app-store-release.sh"),
+                "--build-id",
+                ASC_BUILD_ID,
+                "--prepare-submission",
+            ],
+            env=env,
+            tmp=run_tmp,
+            log_failure=False,
+        )
+        _check(result.returncode == 0, f"validation helper runs with an asc that names the build flag {flag}")
+        asc_log = run_tmp / "asc.jsonl"
+        calls = [json.loads(line) for line in asc_log.read_text(encoding="utf-8").splitlines()] if asc_log.exists() else []
+        attach = next(
+            (c for c in calls if c[:2] == ["versions", "attach-build"] and "--help" not in c),
+            None,
+        )
+        _check(
+            attach is not None and flag in attach and ASC_BUILD_ID == attach[attach.index(flag) + 1],
+            f"attach-build passes the build with {flag} when the installed asc names it so",
+        )
 
 
 def test_bootstrap_appstore_availability_creates_all_territories_once(tmp: Path) -> None:
@@ -1955,6 +2367,15 @@ def main() -> None:
         test_bump_ios_version_accepts_trailing_appstore_lane(tmp / "version-bump-test", fakebin)
         test_upload_appstore_lane_uses_production_bundle_id(tmp / "upload-test", fakebin)
         test_official_testflight_workflow_publishes_generated_notes()
+        test_production_release_credential_scope()
+        test_production_dispatch_inputs()
+        test_production_archive_identity(tmp)
+        test_production_workflow_refuses_the_classic_app()
+        test_upload_appstore_refuses_classic_upload_without_override(tmp / "upload-refuse-test", fakebin)
+        test_upload_classic_lane_builds_the_classic_identity(tmp / "classic-upload-test", fakebin)
+        test_upload_classic_lane_uploads_to_its_own_record(tmp / "classic-live-test", fakebin)
+        test_upload_classic_lane_refuses_the_com_cmux_app_record(tmp / "classic-refuse-test", fakebin)
+        test_profile_installer_creates_an_active_classic_ci_profile(tmp / "classic-profile-test", fakebin)
         test_upload_appstore_checks_asc_app_bundle_id_before_upload(tmp / "upload-live-test", fakebin)
         test_profile_installer_accepts_production_profile_by_default(tmp / "profile-test", fakebin)
         test_profile_installer_ignores_stale_primary_secret(tmp / "profile-stale-test", fakebin)
@@ -1967,6 +2388,9 @@ def main() -> None:
         )
         test_bootstrap_appstore_availability_creates_all_territories_once(
             tmp / "availability-bootstrap-test"
+        )
+        test_validate_appstore_release_matches_installed_asc_build_flag(
+            tmp / "validate-build-flag-test", fakebin
         )
 
     if FAILURES:

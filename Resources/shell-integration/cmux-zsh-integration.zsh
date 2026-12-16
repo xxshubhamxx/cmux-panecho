@@ -287,6 +287,10 @@ _cmux_restore_scrollback_once() {
 
     if [[ -r "$path" ]]; then
         /bin/cat -- "$path" 2>/dev/null || true
+        # The saved scrollback can end with the prompt that was active when
+        # cmux quit. Clear that replayed line so the fresh startup prompt does
+        # not accumulate another copy on every relaunch.
+        builtin printf '\r\033[2K'
         /bin/rm -f -- "$path" >/dev/null 2>&1 || true
     fi
 
@@ -403,7 +407,12 @@ _cmux_private_path_chain() {
         current="${current%/*}"
         [[ -n "$current" ]] || current="/"
     done
-    canonical="$(_cmux_resolve_path "$start")" || return 1
+    # ${start:A} is realpath(3) in this shell, not a forked /usr/bin/realpath:
+    # this check runs at startup, and a login shell whose tty is revoked can
+    # spin forever reaping a command substitution's child (a build Mac, 11-29:
+    # an orphaned -zsh at 99% CPU for 6 days in hasprocs, its realpath a zombie).
+    canonical="${start:A}"
+    [[ -n "$canonical" && -e "$canonical" ]] || return 1
     [[ "$canonical" == "$start" ]] || _cmux_private_path_chain_resolved "$canonical"
 }
 
@@ -418,38 +427,28 @@ _cmux_private_path_chain_resolved() {
     done
 }
 
+# Glob qualifiers lstat the path itself (as find -P did) without forking:
+# U owned by this euid, u0 by root, f:go-w: no group or other write bit,
+# t sticky, / a directory, @ a symlink.
 _cmux_private_path_node() {
     builtin emulate -L zsh
     local current="$1"
-    local owner=""
+    local -a hit
     if [[ -d "$current" && ! -L "$current" ]]; then
-        owner="$(/usr/bin/find -P "$current" -prune \( -uid "$EUID" -o -uid 0 \) -print 2>/dev/null)"
-        [[ "$owner" == "$current" ]] || return 1
-        if [[ "$(/usr/bin/find -P "$current" -prune -type d ! -perm -020 ! -perm -002 -print 2>/dev/null)" == "$current" ]]; then
-            return 0
-        fi
-        [[ "$(/usr/bin/find -P "$current" -prune -type d -perm -1000 -print 2>/dev/null)" == "$current" ]] || return 1
-        return 0
+        hit=( "$current"(N/U) "$current"(N/u0) )
+        (( ${#hit} )) || return 1
+        hit=( "$current"(N/f:go-w:) "$current"(N/t) )
+        (( ${#hit} ))
+        return $?
     fi
     if [[ -L "$current" ]]; then
-        owner="$(/usr/bin/find -P "$current" -prune \( -uid "$EUID" -o -uid 0 \) -print 2>/dev/null)"
-        [[ "$owner" == "$current" ]]
+        hit=( "$current"(N@U) "$current"(N@u0) )
+        (( ${#hit} ))
         return $?
     fi
     return 1
 }
 
-_cmux_resolve_path() {
-    if [[ -x /usr/bin/realpath ]]; then
-        /usr/bin/realpath -- "$1"
-    elif [[ -x /bin/realpath ]]; then
-        /bin/realpath -- "$1"
-    elif [[ -x /usr/bin/readlink ]]; then
-        /usr/bin/readlink -f -- "$1"
-    else
-        return 1
-    fi
-}
 typeset -g _CMUX_CLAUDE_WRAPPER_SHIM_VERIFIED=""
 _cmux_install_cli_command_shim() {
     local command_name="$1"
@@ -594,7 +593,6 @@ _cmux_install_cli_wrapper() {
     fi
 }
 _cmux_install_cli_wrapper claude _CMUX_CLAUDE_WRAPPER cmux-claude-wrapper
-_cmux_install_cli_wrapper agy _CMUX_AGY_WRAPPER
 _cmux_install_cli_wrapper grok _CMUX_GROK_WRAPPER
 _cmux_install_cli_wrapper muse _CMUX_MUSE_WRAPPER
 
@@ -969,15 +967,24 @@ _cmux_git_resolve_git_dir() {
     print -r -- "${head_path:h}"
 }
 
-_cmux_git_head_signature() {
+# Sets REPLY rather than printing, so the per-second HEAD watcher does not fork
+# a subshell on every poll.
+_cmux_git_head_signature_into_reply() {
+    REPLY=""
     local head_path="$1"
     [[ -n "$head_path" && -r "$head_path" ]] || return 1
     local line=""
     if IFS= read -r line < "$head_path"; then
-        print -r -- "$line"
+        REPLY="$line"
         return 0
     fi
     return 1
+}
+
+_cmux_git_head_signature() {
+    local REPLY
+    _cmux_git_head_signature_into_reply "$1" || return 1
+    print -r -- "$REPLY"
 }
 
 _cmux_git_branch_for_path() {
@@ -1570,7 +1577,7 @@ _cmux_pr_debug_log() {
     local now="${EPOCHSECONDS:-$SECONDS}"
     local REPLY
     _cmux_pr_state_dir 1 || return 0
-    printf '%s\tbranch=%s\tevent=%s\n' "$now" "$branch" "$event" >> "$REPLY/debug.log"
+    printf '%s\tbranch=%s\tevent=%s\n' "$now" "$branch" "$event" >>| "$REPLY/debug.log"
 }
 
 _cmux_pr_cache_clear() {
@@ -2037,8 +2044,9 @@ _cmux_start_git_head_watch() {
     watch_head_path="$(_cmux_git_resolve_head_path "$watch_pwd" 2>/dev/null || true)"
     [[ -n "$watch_head_path" ]] || return 0
 
-    local watch_head_signature
-    watch_head_signature="$(_cmux_git_head_signature "$watch_head_path" 2>/dev/null || true)"
+    local REPLY watch_head_signature
+    _cmux_git_head_signature_into_reply "$watch_head_path" 2>/dev/null || true
+    watch_head_signature="$REPLY"
 
     _CMUX_GIT_HEAD_LAST_PWD="$watch_pwd"
     _CMUX_GIT_HEAD_PATH="$watch_head_path"
@@ -2056,7 +2064,8 @@ _cmux_start_git_head_watch() {
             _cmux_sleep_cs 100
 
             local signature
-            signature="$(_cmux_git_head_signature "$watch_head_path" 2>/dev/null || true)"
+            _cmux_git_head_signature_into_reply "$watch_head_path" 2>/dev/null || true
+            signature="$REPLY"
             if [[ -n "$signature" && "$signature" != "$last_signature" ]]; then
                 last_signature="$signature"
                 _cmux_pr_cache_clear
@@ -2118,8 +2127,28 @@ _cmux_command_starts_nested_shell() {
     return 1
 }
 
+# True when a command line runs Claude Code. Claude reports its own cwd through
+# hooks while it runs (`claude --worktree` moves it to another checkout), so the
+# next prompt must re-report $PWD even though the shell never left it. Extra
+# matches only cost one redundant report_pwd.
+_cmux_command_runs_claude() {
+    [[ "$1" == *claude* ]] || return 1
+    local word
+    for word in ${(z)1}; do
+        case "${word:t}" in
+            claude|cmux-claude-wrapper) return 0 ;;
+        esac
+    done
+    return 1
+}
+
 _cmux_preexec() {
+    _cmux_exit_if_terminal_gone
     local cmd="${1## }"
+    # $3 is the alias-expanded command line.
+    if _cmux_command_runs_claude "$cmd" || _cmux_command_runs_claude "${3:-}"; then
+        _CMUX_PWD_LAST_PWD=""
+    fi
     _cmux_halt_pr_poll_loop
     _cmux_stop_git_head_watch
     _cmux_zsh_job_table_saturated && return 0
@@ -2193,11 +2222,27 @@ _cmux_terminal_history_precmd() {
     # command; it was never meant to be kept, so it is not recorded either.
     local line="$(builtin fc -ln -1 2>/dev/null)"
     [[ -o hist_ignore_space && "$line" == ' '* ]] && return 0
-    print -r -- "$line" >> "$CMUX_HISTORY_FILE"
+    # `>>|` appends even under noclobber, which refuses to create the file
+    # with a plain `>>` and prints an error after every command (#26514).
+    print -r -- "$line" >>| "$CMUX_HISTORY_FILE"
+}
+
+# A shell that had a terminal ($TTY) and whose stdin is no longer one has lost
+# it: the pane closed or the app that held the pty master died, and the tty was
+# revoked. Nothing can read this shell again, so end it rather than run the
+# prompt hooks forever: on build Macs, 2026-11-29, 9 such -zsh shells (a fuzz
+# harness's DEV app's panes, PPID 1) spun at 99% CPU in precmd's command
+# substitutions. [[ -t 0 ]] is isatty(3), with no fork. zshexit still runs, so
+# the git and PR watchers stop with the shell.
+_cmux_exit_if_terminal_gone() {
+    [[ -n "${TTY:-}" && ! -t 0 ]] || return 0
+    builtin setopt no_check_jobs no_check_running_jobs 2>/dev/null
+    builtin exit 129
 }
 
 _cmux_precmd() {
     local last_status=$?
+    _cmux_exit_if_terminal_gone
     _cmux_terminal_history_precmd
     # Ghostty integration can initialize after this file, so retry its job-table
     # guards when each prompt begins.
@@ -2407,7 +2452,6 @@ _cmux_fix_path() {
         fi
     fi
     _cmux_install_cli_wrapper claude _CMUX_CLAUDE_WRAPPER cmux-claude-wrapper
-    _cmux_install_cli_wrapper agy _CMUX_AGY_WRAPPER
     _cmux_install_cli_wrapper grok _CMUX_GROK_WRAPPER
     _cmux_install_cli_wrapper muse _CMUX_MUSE_WRAPPER
     add-zsh-hook -d precmd _cmux_fix_path

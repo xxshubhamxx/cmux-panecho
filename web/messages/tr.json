@@ -14,6 +14,31 @@
     "benefitSuperpowers": "Planlama, TDD, alt aracılar ve inceleme"
   },
   "vmErrors": {
+    "allocationUnavailable": {
+      "title": "Cloud VM isteği gecikti",
+      "message": "Cloud VM ayırma işlemi geçici olarak kullanılamıyor.",
+      "action": "Bir dakika bekleyin, ardından aynı idempotency anahtarıyla yeniden deneyin."
+    },
+    "snapshotIdempotencyRequired": {
+      "title": "Anlık görüntü isteği için yeniden deneme anahtarı gerekiyor",
+      "message": "Cloud VM anlık görüntüleri bir idempotency anahtarı gerektirir.",
+      "action": "En fazla 128 karakterlik sabit bir Idempotency-Key ile yeniden deneyin."
+    },
+    "snapshotInProgress": {
+      "title": "Anlık görüntü hâlâ sürüyor",
+      "message": "Bu idempotency anahtarına sahip anlık görüntü bu Cloud VM için hâlâ çalışıyor.",
+      "action": "İlk anlık görüntünün tamamlanmasını bekleyin, ardından aynı idempotency anahtarıyla yeniden deneyin."
+    },
+    "snapshotIdempotencyConflict": {
+      "title": "Anlık görüntü yeniden deneme anahtarı zaten kullanılmış",
+      "message": "Bu idempotency anahtarı bu Cloud VM üzerindeki başka bir anlık görüntü isteği için zaten kullanılmış.",
+      "action": "Farklı adlı bir anlık görüntü için yeni bir idempotency anahtarı kullanın."
+    },
+    "snapshotQuota": {
+      "title": "Anlık görüntü sınırına ulaşıldı",
+      "message": "Bu Cloud VM anlık görüntü sınırına ulaştı.",
+      "action": "Mevcut bir anlık görüntüyü silin, ardından aynı idempotency anahtarıyla yeniden deneyin."
+    },
     "guestInstall": {
       "title": "Cloud VM kurulumu tamamlanamadı",
       "reason": "Cloud VM konuk kurulumu tamamlanmadı.",
@@ -54,6 +79,11 @@
       "title": "Makine meşgul",
       "message": "Bu makine başlatılıyor, duraklatılıyor veya çalışmıyor; bu yüzden şu anda bunu yapamıyor.",
       "action": "Biraz bekleyip tekrar deneyin. Makinenin durumunu cmux vm ls ile kontrol edin ve duraklatılmışsa önce sürdürün."
+    },
+    "hostRecovery": {
+      "title": "Makinenin ana bilgisayarı kurtarılıyor",
+      "message": "Bu makinenin diski kurtarılmakta olan bir Cloud ana bilgisayarında, bu yüzden henüz başlatılamıyor. Dosyaları korunuyor.",
+      "action": "Birkaç dakika sonra tekrar deneyin. Makineyi silmeyin veya yeniden oluşturmayın: diski korunuyor ve makineyle birlikte geri gelecek. Bir saat sonra hâlâ başlamazsa iz kimliğiyle destek ekibine başvurun."
     },
     "networkRuleCapacity": {
       "title": "Ağ kuralları kapasitede",
@@ -105,14 +135,14 @@
       "action": "cmux vm new --size {max}g"
     },
     "goLimit": {
-      "savedMessage": "Go, çalışan VM dahil iki kayıtlı VM içerir.",
+      "savedMessage": "Plus: Duraklatılan makine dahil toplam 1 kayıtlı VM",
       "savedAction": "cmux vm ls\ncmux vm rm <id>\ncmux billing checkout --plan pro",
-      "activeMessage": "Go aynı anda bir VM çalıştırabilir.",
+      "activeMessage": "Plus: 1 Cloud VM",
       "activeAction": "cmux vm pause <id>\ncmux billing checkout --plan pro",
-      "hoursMessage": "Go bu ayki 40 VM saatini kullandı. Kayıtlı VM’ler sonraki fatura döneminde yeniden kullanılabilir.",
+      "hoursMessage": "Plus: Aylık saat sınırı yok",
       "hoursAction": "cmux billing checkout --plan pro",
-      "shapeMessage": "Go, 2 vCPU, 4 GiB RAM ve 16 GiB disk destekler.",
-      "shapeAction": "cmux vm new --size 4g\ncmux billing checkout --plan pro"
+      "shapeMessage": "Plus: 2–8 vCPU · 4–16 GiB RAM · 16–128 GiB disk",
+      "shapeAction": "cmux vm new --size 8g\ncmux billing checkout --plan max"
     },
     "planBudget": {
       "computeTitle": "{plan} işlem kotası doldu",
@@ -132,7 +162,7 @@
       "action": "Bir VM'yi duraklatın veya silin."
     },
     "activeLimit": {
-      "counted": "Şu anda sayılanlar: {machines}. Duraklatılmış makineler sayılmaz.",
+      "counted": "Şu anda sayılanlar: {machines}. Duraklatılmış makineler de sınıra dahildir.",
       "provisioning": "{name} (hazırlanıyor)",
       "separator": ", "
     }
@@ -174,7 +204,10 @@
     "signupPendingBody": "Zaten bir hesabınız varsa, daha önce kullandığınız yöntemle giriş yapın. Yeni bir hesap oluşturduysanız giriş yapmadan önce e-postanızı doğrulayın.",
     "genericTitle": "Giriş tamamlanamadı",
     "genericBody": "Lütfen tekrar deneyin. Sorun devam ederse destek ekibiyle iletişime geçin.",
-    "backToSignIn": "Girişe dön"
+    "backToSignIn": "Girişe dön",
+    "chatgptLinkTitle": "ChatGPT’yi bağlamak için bir kez giriş yapın",
+    "chatgptLinkBody": "Bu e-postanın zaten bir cmux hesabı var. Daha önce kullandığınız yöntemle giriş yapın, ChatGPT bu hesaba bağlanacak.",
+    "chatgptEmailUnverifiedBody": "ChatGPT hesabınızdaki e-posta doğrulanmamış. OpenAI’da doğrulayın veya başka bir yolla giriş yapın."
   },
   "cloudPublicationAccess": {
     "title": "Erişim izniniz yok",
@@ -186,7 +219,8 @@
     "footer": "Erişim cmux tarafından yönetilir."
   },
   "common": {
-    "downloadForMac": "Mac için İndir",
+    "downloadAccessibleName": "Mac için İndir",
+    "download": "İndir",
     "viewOnGitHub": "GitHub'da Görüntüle",
     "closeMenu": "Menüyü kapat",
     "openMenu": "Menüyü aç",
@@ -195,6 +229,7 @@
     "readTheDocs": "Belgeleri Oku",
     "viewChangelog": "Değişiklik Günlüğünü Görüntüle",
     "otherPlatforms": "Diğer platformlar",
+    "otherBuilds": "Diğer sürümler:",
     "copyCode": "Kodu kopyala",
     "copied": "Kopyalandı"
   },
@@ -204,7 +239,9 @@
     "changelog": "Değişiklik Günlüğü",
     "community": "Topluluk",
     "jobs": "Kariyer",
-    "github": "GitHub"
+    "github": "GitHub",
+    "classicDocs": "klasik belgeler",
+    "tryV2": "cmux NEXT'i deneyin<description>, cmux'un yeni nesli</description>"
   },
   "footer": {
     "product": "Ürün",
@@ -347,6 +384,8 @@
     "typingCodingAgents": "kodlama ajanları",
     "typingMultitasking": "çoklu görev",
     "subtitle": "Ghostty üzerine kurulu ücretsiz ve açık kaynaklı yerel macOS terminali. Dikey sekmeler, ajanlar ilgi gerektirdiğinde bildirim halkaları, bölünmüş paneller ve programlanabilirlik için bir <cliLink>CLI</cliLink>.",
+    "nextCallout": "Yeni: cmux'un yeni nesli olan <link>cmux NEXT</link>'i deneyin.",
+    "tryV2Callout": "<link>cmux v2</link>'yi deneyin",
     "features": "Özellikler",
     "faq": "SSS",
     "communitySection": "Topluluk",
@@ -397,13 +436,13 @@
     "faqCustomizeQ": "cmux'u özelleştirebilir miyim?",
     "faqCustomizeA": "Evet. Terminal işleme sizin Ghostty yapılandırmanızı kullanır, bu yüzden temalar, yazı tipleri, renkler ve imleç doğrudan aktarılır. cmux'un kendi ayarları <path>~/.config/cmux/cmux.json</path> içinde kenar çubuğunu, sekme çubuğunu, bölünmüş panelleri ve davranışı kontrol eder ve her <shortcutsLink>klavye kısayolu</shortcutsLink> düzenlenebilir. <link>yapılandırma</link> bölümüne bakın.",
     "faqIosQ": "Bir iOS uygulaması var mı?",
-    "faqIosA": "Evet, beta aşamasında. iPhone'unuzu Mobile Connect penceresinden Mac'inizle eşleştirin ve terminallerinize telefonunuzdan bağlanın; isteğe bağlı olarak terminal bildirimlerini de iletebilirsiniz. TestFlight üzerinde cmux BETA olarak sunulur. Erken erişim <foundersLink>cmux Founders Edition</foundersLink> ile birlikte gelir.",
+    "faqIosA": "Evet, beta aşamasında. iPhone'unuzu Mobile Connect penceresinden Mac'inizle eşleştirin ve terminallerinize telefonunuzdan bağlanın; isteğe bağlı olarak terminal bildirimlerini de iletebilirsiniz. TestFlight üzerinde cmux BETA olarak sunulur. Erken erişim <proLink>cmux Pro</proLink> ile birlikte gelir.",
     "faqSkillsQ": "cmux'un becerileri var mı?",
     "faqSkillsA": "Evet. Beceriler, CLI kontrolü, çalışma alanı otomasyonu, ayarlar ve tarayıcı panelleri gibi şeyler için cmux'ta çalışan herhangi bir ajana verebileceğiniz yeniden kullanılabilir iş akışlarıdır. Açık koleksiyona <skillsLink>cmux-skills</skillsLink> üzerinden göz atın ya da <link>beceriler belgelerini</link> okuyun.",
     "faqBrowserQ": "Yerleşik tarayıcı neler yapabilir?",
     "faqBrowserA": "cmux, terminalinizin yanına gerçek bir tarayıcı paneli bölebilir ve bu tamamen programlanabilir: gezinin, DOM'un anlık görüntüsünü alın, tıklayın, yazın, JavaScript çalıştırın ve aynı socket API üzerinden konsol ve ağ etkinliğini okuyun. Ajanlar bunu cmux'tan ayrılmadan kendi web değişikliklerini doğrulamak için kullanır. <link>Tarayıcı otomasyonuna</link> bakın.",
     "faqSupportQ": "cmux'u nasıl destekleyebilirim?",
-    "faqSupportA": "cmux ücretsiz ve açık kaynaktır ve her zaman öyle kalacaktır. Geliştirmeyi desteklemek ve cmux AI, iOS uygulaması ve Cloud VMs dahil olmak üzere sıradakine erken erişim elde etmek isterseniz, <foundersLink>cmux Founders Edition</foundersLink>'a göz atın.",
+    "faqSupportA": "cmux ücretsiz ve açık kaynaktır ve her zaman öyle kalacaktır. Geliştirmeyi desteklemek ve cmux AI, iOS uygulaması ve Cloud VMs dahil olmak üzere sıradakine erken erişim elde etmek isterseniz, <proLink>cmux Pro</proLink>'a göz atın.",
     "faqFeatureQ": "Bir özellik isteğim var ya da bir hata buldum",
     "faqFeatureA": "Bunu duymak isteriz. GitHub'da bir <issuesLink>issue</issuesLink> ya da <prLink>pull request</prLink> açın veya <mailLink>bize e-posta gönderin</mailLink>."
   },
@@ -484,7 +523,18 @@
         "grantedBody": "{team} ekibine Team erişimi cmux ekibi tarafından verildi. Yönetilecek bir abonelik yok.",
         "seatsUsed": "{seats} koltuğun {members} tanesi kullanılıyor",
         "overSeat": "{team} ekibinde {members} üye ve {seats} ücretli koltuk var. Koltuklar üye sayısını izler, bu yüzden abonelik kendiliğinden güncellenir.",
-        "addSeats": "Koltuk ekle"
+        "addSeats": "Koltuk ekle",
+        "enterprise": {
+          "current": "Mevcut plan",
+          "body": "{team}, cmux ekibiyle kararlaştırılan özel bir planda. Değiştirmek için cmux ekibiyle iletişime geçin.",
+          "price": "Fiyat",
+          "perMonth": "{amount}/ay",
+          "machines": "Bulut makineleri",
+          "pool": "Paylaşılan vCPU / bellek",
+          "largest": "En büyük makine",
+          "size": "{vcpus} vCPU / {gb} GB",
+          "noLimit": "Sınır yok"
+        }
       },
       "teamList": {
         "heading": "Faturalandırma kapsamları",
@@ -524,11 +574,14 @@
         "unavailable": {
           "cancelScheduled": "Değiştirmek için planınızı sürdürün.",
           "granted": "cmux tarafından verildi. Değiştirilecek bir şey yok.",
+          "grantedNoCancel": "cmux tarafından verildi, bu yüzden iptal edilecek bir şey yok.",
+          "paymentFailed": "Planı değiştirmeden önce ödeme yönteminizi güncelleyin.",
+          "foundersLifetime": "Founder's Edition ömür boyu Pro içerir.",
           "adminOnly": "Planı yalnızca ekip yöneticileri değiştirebilir."
         },
         "names": {
           "free": "Free",
-          "go": "Go",
+          "go": "Plus",
           "pro": "Pro",
           "max": "Max",
           "team": "Team"
@@ -540,9 +593,10 @@
             "Yerel oturum geçmişi"
           ],
           "go": [
-            "1 etkin Cloud VM",
-            "Ayda 40 VM saati",
-            "2 kayıtlı VM"
+            "Duraklatılan makine dahil toplam 1 kayıtlı VM",
+            "2–8 vCPU · 4–16 GiB RAM · 16–128 GiB disk",
+            "Topluluk desteği",
+            "Aylık saat sınırı yok"
           ],
           "pro": [
             "Cloud VMs üzerinde bulut ajanları",
@@ -566,6 +620,7 @@
       "change": {
         "title": "{plan} planına geçilsin mi?",
         "upgradeBody": "{plan} şimdi başlar. Bu fatura döneminin kalanı için bugün {amount} ödersiniz. {date} tarihinden itibaren aylık {price} ödersiniz.",
+        "upgradeBodyYearly": "{plan} şimdi başlar. Bu fatura döneminin kalanı için bugün {amount} ödersiniz. {date} tarihinden itibaren yıllık {price} ödersiniz.",
         "downgradeBody": "{plan} şimdi başlar. Mevcut planınızın kullanılmayan kısmı olan {credit}, sonraki faturalarınıza alacak olarak yansıtılır. {date} tarihindeki sonraki faturanız {amount}.",
         "confirm": "{plan} planına geç",
         "keep": "Mevcut planı koru",
@@ -578,6 +633,8 @@
         "title": "{plan} iptal edilsin mi?",
         "body": "{plan} planı {date} tarihine kadar sizde kalır. Sonrasında şunları kaybedersiniz:",
         "bodyNoDate": "{plan} planı bu fatura döneminin sonuna kadar sizde kalır. Sonrasında şunları kaybedersiniz:",
+        "foundersBody": "{plan} aboneliğiniz {date} tarihinde sona erer. Sonrasında Founder's Edition'ın ömür boyu içerdiği Pro'ya sahip olursunuz.",
+        "foundersBodyNoDate": "{plan} aboneliğiniz bu fatura döneminin sonunda sona erer. Sonrasında Founder's Edition'ın ömür boyu içerdiği Pro'ya sahip olursunuz.",
         "reasonLabel": "Neden iptal ediyorsunuz? (isteğe bağlı)",
         "otherPlaceholder": "Bize daha fazlasını anlatın (isteğe bağlı)",
         "confirm": "Planı iptal et",
@@ -604,6 +661,12 @@
         "title": "App Store üzerinden faturalandırılır",
         "body": "Planınız cmux iPhone uygulamasında satın alındı ve Apple tarafından faturalandırılıyor. Planı App Store aboneliklerinizden değiştirin veya iptal edin.",
         "manage": "App Store'da yönet"
+      },
+      "go": {
+        "name": "cmux Plus",
+        "activeBody": "Plus planınız {date} tarihinde yenilenir.",
+        "pendingBody": "Plus planınız {date} tarihinde sona erer.",
+        "monthlyPrice": "${amount}/ay"
       }
     },
     "mobileDevices": {
@@ -927,7 +990,12 @@
         "deleteConfirmBody": "Bu işlem geri alınamaz ve hesabınızla ilişkili tüm verileri siler.",
         "deleteAcknowledge": "Hesabımın ve verilerinin kalıcı olarak silineceğini anlıyorum.",
         "deleteConfirm": "Hesabı sil",
-        "deleteError": "Hesap silinemedi. Tekrar deneyin."
+        "deleteError": "Hesap silinemedi. Tekrar deneyin.",
+        "deleteErrorPending": "Hesabınız zaten siliniyor. Biraz sonra tekrar deneyin.",
+        "deleteErrorRetryable": "Hesap silme işlemi tamamlanamadı. Bağlantınızı kontrol edip tekrar deneyin.",
+        "deleteAppStoreTitle": "App Store aboneliğiniz yenilenmeye devam edecek",
+        "deleteAppStoreBody": "cmux hesabınızı silmek App Store aboneliğinizi iptal etmez. Apple, App Store'da iptal edene kadar sizden ücret almaya devam eder.",
+        "deleteAppStoreManage": "Aboneliği App Store'da yönet"
       }
     },
     "teams": {
@@ -938,7 +1006,7 @@
       },
       "plan": {
         "free": "Ücretsiz",
-        "go": "Go",
+        "go": "Plus",
         "pro": "Pro",
         "max": "Max",
         "team": "Team"
@@ -1205,7 +1273,10 @@
           "failed": "başarısız",
           "paused": "duraklatıldı",
           "destroyed": "silindi"
-        }
+        },
+        "wake": "Uyandır",
+        "waking": "Uyandırılıyor…",
+        "wakeError": "Bu makine uyandırılamadı. Tekrar deneyin."
       },
       "network": {
         "open": "Ağ",
@@ -2175,6 +2246,7 @@
           "canonicalAgentScratch": "Use a cmux-owned scratch directory for native agent panels, organized per session."
         },
         "app": {
+          "equalizeSplitsOnDividerDoubleClick": "Etkinleştirildiğinde, bir bölme ayırıcısına çift tıklamak o satır veya sütundaki bölmeleri eşit boyuta getirir. Diğer satır ve sütunların boyutları korunur.",
           "confirmQuit": "cmux'un çıkmadan önce ne zaman onay isteyeceğini denetler. DEV derlemeleri bu ayardan bağımsız olarak her zaman hemen çıkar. Eski app.warnBeforeQuit boolean yedeği olarak kabul edilmeye devam eder.",
           "windowTitleTemplate": "İsteğe bağlı NSWindow başlık şablonu. Boş bırakılırsa geçerli dizin yedeği dahil cmux'un mevcut varsayılan başlık davranışı korunur. Desteklenen yer tutucular: '{windowId}', '{windowToken}', '{activeWorkspace}', '{activeDirectory}', '{defaultTitle}', '{appName}'.",
           "devWindowDisplay": "Yeni pencereler açılırken yalnızca DEBUG derlemelerinde kullanılan ekran adı. Boş değer sistem varsayılanını kullanır.",
@@ -2252,12 +2324,20 @@
           "currentLineHighlight": "Hiçbir şey seçili değilken metin imlecinin bulunduğu satırı renklendirir.",
           "tabWidth": "Bir sekme durağının kaç sütun kapladığı. Girinti kılavuzları da aynı aralığı kullanır."
         },
+        "actions": "Komut paleti, kısayollar, sekme çubuğu düğmeleri ve artı düğmesi menüsü için yeniden kullanılabilir eylemler. builtin, command, agent, workspaceCommand, workspace, setting, settingPreset ve text desteklenir. Metin eylemleri satır sonlarını koruyarak odaklanmış terminale yapıştırır; submit: true Enter tuşuna basar. Ayar eylemleri genel yapılandırma gerektirir.",
         "remoteTmux": {
           "beta": {
             "newWorkspaceOnHost": {
               "enabled": "Uzak bir tmux çalışma alanı seçildiğinde “Yeni çalışma alanı”, o çalışma alanının ana bilgisayarında bir tmux oturumu başlatır."
             }
           }
+        },
+        "chief": {
+          "description": "Chief, Ana Sayfa aracısı: gösterilip gösterilmediği ve hangi altyapıyı, modeli ve çabayı kullandığı.",
+          "enabled": "Ana Sayfa satırını ve Chief giriş noktalarını gösterir. false olduğunda Ana Sayfa satırı, Chief'i Aç kısayolu, menü öğesi ve komut paleti girdileri gizlenir.",
+          "harness": "Chief'in çalıştığı aracı altyapısı: claude (Claude Code) veya codex (Codex).",
+          "model": "Altyapıya iletilen model. Altyapının varsayılanını kullanmak için boş bırakın.",
+          "effort": "Altyapıya iletilen akıl yürütme çabası; örneğin low, medium veya high. Altyapının varsayılanını kullanmak için boş bırakın."
         }
       },
       "exampleMarkdownFontSize": "Default body font size (points) for newly opened markdown viewers.",
@@ -2898,7 +2978,7 @@
       "intro": "cmux iOS uygulaması, Mac'iniz için bir yardımcıdır. iPhone veya iPad'inizi cmux çalıştıran bir Mac ile eşleştirin ve terminallerinize telefonunuzdan bağlanın; isteğe bağlı olarak terminal bildirimlerini iletebilirsiniz.",
       "betaNote": "iOS uygulaması beta aşamasındadır. TestFlight'ta cmux BETA olarak yayınlanır.",
       "accessTitle": "Erişim sağlama",
-      "accessDesc": "Uygulama TestFlight üzerinden dağıtılır. Erken erişim, diğer erken özelliklerle birlikte <foundersLink>cmux Founders Edition</foundersLink> ile birlikte gelir.",
+      "accessDesc": "Uygulama TestFlight üzerinden dağıtılır. Erken erişim, diğer erken özelliklerle birlikte <proLink>cmux Pro</proLink> ile birlikte gelir.",
       "prereqTitle": "Ön koşullar",
       "prereqIntro": "Başlamadan önce şunlara ihtiyacınız var:",
       "prereq1": "cmux çalıştıran ve oturum açılmış bir Mac.",
@@ -2928,10 +3008,10 @@
       "enterpriseDesc": "Kendi sunucunuzda barındırılan veya ağdan yalıtılmış bir dağıtım için <link>founders@cmux.com</link> ile iletişime geçin."
     },
     "cloudOverview": {
-      "title": "cmux Cloud",
-      "metaTitle": "cmux Cloud",
-      "metaDescription": "cmux üzerinden kalıcı Linux bulut makineleri çalıştırın ve Mac'inizi kapattıktan sonra bile kodlama aracılarının çalışmaya devam etmesini sağlayın.",
-      "intro": "cmux Cloud, normal cmux çalışma alanları olarak açılan kalıcı Linux bulut makineleri sunar. Bir bölmeyi kapattığınızda, ağ bağlantınız koptuğunda veya dizüstü bilgisayarınızı kapattığınızda terminaller çalışmaya devam eder. Böylece kodlama aracıları çalışmayı sürdürür ve siz de oturum açılmış herhangi bir Mac'ten yeniden bağlanabilirsiniz.",
+      "title": "cmux Cloud hızlı başlangıç",
+      "metaTitle": "cmux Cloud hızlı başlangıç",
+      "metaDescription": "cmux NEXT Cloud ile başlayın: oturum açın, Linux makinesi oluşturun, terminal ve masaüstünü açın, duraklatın veya devam ettirin, ardından silin.",
+      "intro": "Araçlarınızı Linux tabanlı bir Cloud makinesinde çalıştırın, Mac’inizi ise uygulama için kullanın. Bu kılavuz, 2026-10-29 tarihinde doğrulanan cmux NEXT komutlarını kullanır. Eski sürümler farklı bir CLI kullanır.",
       "betaNote": "cmux Cloud erken erişim aşamasındadır ve kuruluşunuz devre dışı bırakmadığı sürece kullanılabilir. Kullanmak için Settings › Beta Features › Cloud Machines’i etkinleştirin.",
       "whatTitle": "Makine nedir",
       "whatDesc": "Makine, size veya ekibinize ait kalıcı bir bulut bilgisayarıdır. Dosyalarını, kurulu araçlarını ve çalışan terminallerini korur. Ona sürüdeki bir hayvan gibi değil, evcil bir hayvan gibi davranın: ihtiyacınız olanı bir kez kurar, daha sonra ona geri dönersiniz.",
@@ -2957,12 +3037,27 @@
       "cliIntroDesc": "cmux vm ve cmux cloud aynı komuttur. Makinelerinizi listelemek için cmux vm'i fiil olmadan çalıştırın. Her fiilin uygulama olmadan çalışan bir --help sayfası vardır ve cmux vm guide eksiksiz bir Markdown kılavuzu yazdırır. Makinece okunabilir çıktı için herhangi bir fiile --json ekleyin.",
       "baseTitle": "Temel makineniz",
       "baseDesc": "Her hesabın sabitlenmiş bir temel makinesi vardır. cmux vm base onu açar ve ilk seferde oluşturur. cmux vm base reset yeni bir temel makine oluşturur ve eskisini saklar, böylece dosyalarınızı yanlışlıkla kaybetmezsiniz.",
-      "nextTitle": "Sonraki adımlar",
+      "nextTitle": "cmux Cloud hızlı başlangıç",
       "nextMachines": "Makineler: boyutlar, planlar, yeniden boyutlandırma, duraklatma, anlık görüntüler ve silme.",
       "nextWorkspaces": "Çalışma Alanları ve Aracılar: kalıcı terminaller, aracılar, bildirimler ve kurulu yazılımlar.",
       "nextNetworking": "Dosyalar ve Ağ: dosya yükleme, ortam değişkenleri, bağlantı noktaları, masaüstü ve genel URL'ler.",
-      "nextCli": "Cloud CLI Referansı: tüm cmux vm fiilleri.",
-      "nextTroubleshooting": "Güvenlik ve Sorun Giderme: erişimin nasıl çalıştığı ve yaygın hataların nasıl düzeltileceği."
+      "nextCli": "Cloud CLI başvuru kaynağı: sunulan NEXT eylemleri, gizli bilgiler ve devir komutları.",
+      "nextTroubleshooting": "Cloud sorun giderme",
+      "nextIntro": "Araçlarınızı Linux tabanlı bir Cloud makinesinde çalıştırın, Mac’inizi ise uygulama için kullanın. Bu kılavuz, 2026-10-29 tarihinde doğrulanan cmux NEXT komutlarını kullanır. Eski sürümler farklı bir CLI kullanır.",
+      "nextSignIn": "1. Oturum açın",
+      "nextSignInBody": "Mac’inizde cmux NEXT’i açık tutun. Bu komutu çalıştırın, tarayıcıda oturum açmayı tamamlayın ve ardından makine listesini kontrol edin.",
+      "nextCreate": "2. Bir makine oluşturun",
+      "nextCreateBody": "medium boyutundaki bir makinede 4 CPU, 8 GB bellek ve 32 GB disk bulunur. claude, codex, gh, git, node, bun ve python3 içerir. Araçlarda oturum açma, cmux oturum açma işleminden ayrıdır.",
+      "nextPending": "Oluşturma işlemi 30 saniye sonra pending: true döndürüp arka planda devam edebilir. Başka bir makine oluşturmadan önce list-machines sonucunu kontrol edin. Döndürülen hedefi ({machineTarget}) aşağıdaki komutlara kopyalayın; çoğu makine komutu, yalnızca tek makineniz olsa bile bunu gerektirir.",
+      "nextTerminal": "3. Bir terminal açın",
+      "nextTerminalBody": "Terminali pencerenizde göstermek için --focus kullanın. Bu seçenek olmadan çalışma alanı arka planda açılır. Bu terminalde gh auth login çalıştırın, deponuzu klonlayın ve claude veya codex başlatın. Yerleşik ajan sohbet sekmeleri, 2026-10-29 tarihinde kontrol edilen imajdan oluşturulan makinelerde henüz kullanılamıyor.",
+      "nextDesktop": "4. Masaüstünü açın",
+      "nextDesktopBody": "Bu işlem makinenin masaüstünü bir noVNC tarayıcı sekmesinde açar. Komut, sayfanın yüklenmesi tamamlanmadan döner.",
+      "nextPause": "5. Duraklatın ve devam ettirin",
+      "nextPauseBody": "İşiniz bittiğinde makineyi kendiniz duraklatın; diski korunur. Boştayken otomatik duraklatma henüz kullanılamıyor. Yeniden ihtiyaç duyduğunuzda makineyi devam ettirin.",
+      "nextDelete": "6. İşiniz bitince silin",
+      "nextDeleteBody": "Silme işlemi makineyi ve üzerindeki her şeyi kaldırır. Önce ihtiyacınız olan çalışmaları başka bir yere kaydedin. Komut, silme işlemi tamamlanmadan döner; ardından list-machines sonucunu kontrol edin.",
+      "nextReference": "Cloud CLI başvuru kaynağı"
     },
     "cloudMachines": {
       "title": "Cloud Makineleri",
@@ -2986,9 +3081,9 @@
       "limitsTitle": "Plan sınırları",
       "limitsDesc": "Etkin makineleriniz tek bir vCPU ve bellek havuzunu paylaşır. Tek bir büyük makine veya birkaç küçük makine çalıştırın. Duraklatılmış makineler havuzu kullanmaz. Disk her makine için ayrı belirlenir ve havuza dahil değildir.",
       "limitsFree": "Ücretsiz hesaplar makine oluşturamaz.",
-      "limitsPaid": "Pro ve Founder's Edition hesaplarında 20 vCPU ve 40 GB belleği paylaşan en fazla 5 etkin makine olabilir. Bir makine çalışırken veya başlatılırken etkin sayılır.",
-      "limitsTeam": "Ekip hesaplarında her ücretli koltuk için en fazla 5 etkin makine olabilir. Her ücretli koltuk ekibin havuzuna 20 vCPU ve 40 GB bellek ekler.",
-      "limitsMax": "Max hesaplarında 80 vCPU ve 160 GB belleği paylaşan en fazla 5 etkin makine olabilir. Tek bir Max makinesi, 24 GB / 12 vCPU ve 32 GB / 16 vCPU boyutları dahil olmak üzere 64 GB ve 32 vCPU'ya kadar kullanabilir; Pro ve Team 16 GB ve 8 vCPU ile sınırlıdır.",
+      "limitsPaid": "Pro ve Founder's Edition hesaplarında 20 vCPU ve 40 GB belleği paylaşan en fazla 5 makine (duraklatılanlar dahil) olabilir.",
+      "limitsTeam": "Ekip hesaplarında her ücretli koltuk için en fazla 5 makine (duraklatılanlar dahil) olabilir. Her ücretli koltuk ekibin havuzuna 20 vCPU ve 40 GB bellek ekler.",
+      "limitsMax": "Max hesaplarında 80 vCPU ve 160 GB belleği paylaşan en fazla 5 makine (duraklatılanlar dahil) olabilir. Tek bir Max makinesi, 24 GB / 12 vCPU ve 32 GB / 16 vCPU boyutları dahil olmak üzere 64 GB ve 32 vCPU'ya kadar kullanabilir; Pro ve Team 16 GB ve 8 vCPU ile sınırlıdır.",
       "limitsPoolFull": "Yeni, sürdürülen, büyütülen veya çatallanan bir makine havuzu aşacaksa cmux isteği reddeder ve havuzun ne kadarının kullanıldığını gösterir. Kaynak açmak için bir makineyi duraklatın veya silin ya da Max'e yükseltin.",
       "limitsPricing": "Güncel fiyatlar için fiyatlandırma sayfasına bakın. Kullanım ölçümü ve aşım ücreti yoktur.",
       "agentUpdatesTitle": "Kodlama ajanlarını güncel tut",
@@ -2998,7 +3093,7 @@
       "agentUpdatesToggle": "New Machine sayfası bu ayarı varsayılan olarak açar. Mevcut bir makinede değiştirmek için makineye sağ tıklayıp Keep Agents Up to Date seçeneğini seçin veya cmux vm agent-updates komutunu çalıştırın. cmux vm new, --agent-updates latest geçmediğiniz sürece imajdaki sürümleri korur. Güncellemeleri kapatmak, kurulu sürümleri korur.",
       "agentUpdatesNetwork": "Güncellemeler yalnızca github.com, api.github.com, objects.githubusercontent.com ve release-assets.githubusercontent.com kullanır. cmux bu sunuculara Allowlist ve No internet dahil her ağ modunda izin verir, bu yüzden bir ağ politikası güncellemeleri asla engellemez.",
       "resizeTitle": "Yeniden boyutlandırma",
-      "resizeDesc": "Bir makineyi veri kaybı olmadan büyütebilirsiniz. Makineye sağ tıklayıp Resize machine'i seçin veya cmux vm resize kullanın. Yeniden boyutlandırma yalnızca büyütebilir. Disk Pro ve Team'de 4 GB'lık adımlarla 128 GB'a, Max'te 256 GB'a kadar büyür (Go 16 GB ile sınırlıdır). Bellek Pro ve Team'de 16 GB'a, CPU 8 vCPU'ya; Max'te 64 GB'a ve 32 vCPU'ya kadar büyür. Daha büyük bir makine havuzunuzdan daha fazla kullanır. Gerçek üst sınırı planınız belirler.",
+      "resizeDesc": "Bir makineyi veri kaybı olmadan büyütebilirsiniz. Makineye sağ tıklayıp Resize machine'i seçin veya cmux vm resize kullanın. Yeniden boyutlandırma yalnızca büyütebilir. Disk Pro ve Team'de 4 GB'lık adımlarla 128 GB'a, Max'te 256 GB'a kadar büyür (Plus 128 GB ile sınırlıdır). Bellek Pro ve Team'de 16 GB'a, CPU 8 vCPU'ya; Max'te 64 GB'a ve 32 vCPU'ya kadar büyür. Daha büyük bir makine havuzunuzdan daha fazla kullanır. Gerçek üst sınırı planınız belirler.",
       "pauseTitle": "Duraklatma ve sürdürme",
       "pauseDesc": "cmux vm pause makinenin işlem kaynaklarını durdurur. Disk, çalışma alanları ve terminal geçmişi korunur. Çalışan işlemler durur. cmux vm resume makineyi yeniden başlatır. Duraklatılmış bir makineyi açmak veya üzerinde komut çalıştırmak da onu başlatır.",
       "pauseIdle": "Makineler boşta kaldıklarında kendiliğinden duraklamaz. Bir makine siz onu duraklatana veya silene kadar çalışmaya devam eder.",
@@ -3094,10 +3189,10 @@
       "customDomainDesc": "cmux cloud domains verify eklemeniz gereken DNS kayıtlarını yazdırır: sahiplik için bir TXT kaydı, yönlendirme kayıtları ve sertifika yetkilendirmesi. Bunları ekleyin, ardından verify komutunu yeniden çalıştırın. Doğrulamadan sonra alan adında veya onun bir seviye altındaki bir alt alan adında yayımlayabilirsiniz."
     },
     "cloudCli": {
-      "title": "Cloud CLI Referansı",
-      "metaTitle": "cmux Cloud CLI Referansı",
-      "metaDescription": "Tüm cmux vm ve cmux cloud komutları için referans: yaşam döngüsü, çalışma alanları, dosyalar, ortam, alan adları ve VPN.",
-      "intro": "cmux vm ve cmux cloud aynı komuttur. CLI, oturum bilginizi tutan çalışan cmux uygulamasıyla konuşur. Makinece okunabilir çıktı için herhangi bir fiile --json ekleyin. Her fiilin bir --help sayfası vardır.",
+      "title": "Cloud CLI başvuru kaynağı (NEXT)",
+      "metaTitle": "Cloud CLI başvuru kaynağı (NEXT)",
+      "metaDescription": "Sunulan cmux NEXT Cloud eylemleri, gizli bilgi saklama ve devir komutları, açık makine hedefleri ve mevcut imaj sınırlamaları.",
+      "intro": "Bunlar cmux NEXT CLI tarafından sunulan Cloud eylemleridir. Sunulan bir komut, belirli bir makine imajında yine de kullanılamayabilir. 2026-10-29 tarihinde kontrol edilen imaj; yerleşik ajan sohbet sekmelerini, geliştirme sunucusu için tarayıcı sekmesi açmayı, yerel port yönlendirmeyi, çatallamayı veya boştayken otomatik duraklatmayı henüz desteklemiyor.",
       "exitCodes": "Çıkış kodları: başarıda 0, hatada 1 ve bilinmeyen bir komut için 2. cmux vm run uzak çıkış kodunu döndürür.",
       "authTitle": "Oturum açma",
       "authDesc": "Oturum açın, hesabınızı kontrol edin ve bir ekip seçin.",
@@ -3121,7 +3216,19 @@
       "accountsDesc": "Ekibiniz için aracı hesapları yükleyin ve model yönlendirmesini kontrol edin.",
       "preflightTitle": "Betik kontrol listesi",
       "preflightDesc": "Bir betik makine oluşturmadan veya kullanmadan önce bu salt okunur kontrolleri çalıştırın. Oturum açtığınızı doğrular, makinelerinizi ve plan sınırlarınızı gösterir ve bir dizinin hangi makineyi kullandığını gösterir.",
-      "coderouterLink": "Tam CodeRouter komut referansı"
+      "coderouterLink": "Tam CodeRouter komut referansı",
+      "nextTitle": "Cloud CLI başvuru kaynağı (NEXT)",
+      "nextIntro": "Bunlar cmux NEXT CLI tarafından sunulan Cloud eylemleridir. Sunulan bir komut, belirli bir makine imajında yine de kullanılamayabilir. 2026-10-29 tarihinde kontrol edilen imaj; yerleşik ajan sohbet sekmelerini, geliştirme sunucusu için tarayıcı sekmesi açmayı, yerel port yönlendirmeyi, çatallamayı veya boştayken otomatik duraklatmayı henüz desteklemiyor.",
+      "nextTargets": "list-machines sonucundan {machineTarget} hedefini kopyalayın ve tek makineniz olsa bile makine komutlarında --target seçeneğini açıkça belirtin. Komut sözdizimi için --help, argümanlar ve döndürülen alanlar için eylem kimliğiyle birlikte cmux action describe kullanın.",
+      "nextCatalog": "Sunulan eylemler",
+      "nextCatalogBody": "Bu liste NEXT eylem kataloğundan oluşturulur ve yalnızca GUI üzerinden kullanılabilen eylemleri içermez. Kullanılabilir komut adlarını listeler; her makinenin bunları desteklediğini garanti etmez.",
+      "nextCommand": "Komut",
+      "nextAction": "Eylem kimliği",
+      "nextSecrets": "Bu Mac’teki gizli bilgiler",
+      "nextSecretsBody": "secret set, değeri gizli giriş isteminden veya stdin üzerinden okur ve bu Mac’in Anahtar Zinciri’nde saklar. Gizli bir değeri asla komut argümanlarına koymayın. set ve rm, --repo OWNER/NAME seçeneğini kabul eder; ls, saklanan adları ve kapsamları listeler. Aktarım, gizli bilgi adlarını bildiren tamamlanmış bir makine yapılandırması gerektirir. Yapılandırmanın uygulanması ve gizli bilgilerin aktarılması, 2026-10-29 tarihinde kontrol edilen imajda henüz uçtan uca doğrulanmadı.",
+      "nextHandoff": "Devir bilgisi ve sohbet taşıma",
+      "nextHandoffBody": "hand-off-machine, bir makine hakkında metin döndürür; sohbet taşımaz. move ve bring-back, sohbet sekmelerini bu Mac ile bir Cloud makinesi arasında taşır. Uyumlu sohbet desteği gerektirirler; ajan sohbet sekmeleri olmayan bir imaj için geçici çözüm olarak kullanmayın. Bunun yerine ajanı uzak bir terminalde çalıştırın.",
+      "nextHelp": "Hızlı başlangıç ve mevcut sınırlamalar"
     },
     "cloudTroubleshooting": {
       "title": "Cloud Güvenliği ve Sorun Giderme",
@@ -3179,7 +3286,26 @@
       "errTransferDisabled": "Dosya aktarımı kuruluşunuz tarafından devre dışı bırakıldı",
       "fixTransferDisabled": "Yönetilen bir ilke dosya aktarımını kapatıyor. Yöneticinize başvurun.",
       "supportTitle": "Yardım alın",
-      "supportDesc": "Bir oluşturma işlemi başarısız olursa bildirimdeki Copy Error'ı kullanın ve destekle iletişime geçtiğinizde hatayı, varsa izleme kimliğiyle birlikte ekleyin."
+      "supportDesc": "Bir oluşturma işlemi başarısız olursa bildirimdeki Copy Error'ı kullanın ve destekle iletişime geçtiğinizde hatayı, varsa izleme kimliğiyle birlikte ekleyin.",
+      "nextTitle": "Cloud sorun giderme (NEXT)",
+      "nextIntro": "Bu mesajlar 2026-10-29 tarihinde kontrol edildi. Henüz kullanılamıyor olarak işaretlenen özellikler, o günün imajından oluşturulan makinelerde desteklenmez. Yalnızca Mac uygulamasını güncellemek, Cloud makinesinde zaten kurulu olan yazılımı güncellemez.",
+      "nextSymptom": "Mesaj veya belirti",
+      "nextFix": "Yapılması gereken",
+      "nextPendingFix": "Oluşturma işlemi arka planda devam eder. Başka bir makine oluşturmadan önce list-machines sonucunu kontrol edin. loaded: false içeren bir liste henüz bilinmiyordur; hesabın boş olduğu anlamına gelmez.",
+      "nextTargetFix": "list-machines sonucundan target değerini kopyalayın ve yalnızca tek makineniz olsa bile --target {machineTarget} belirtin.",
+      "nextOpenFix": "open-machine yalnızca GUI üzerinden kullanılabilen bir eylemdir. CLI üzerinden terminal açıp göstermek için makine hedefi ve --focus ile new-terminal-on-machine kullanın.",
+      "nextAgentFix": "Yerleşik ajan sohbet sekmeleri henüz kullanılamıyor. Makinede bir terminal açın ve orada claude veya codex çalıştırın. Ajan seçimini değiştirmek eksik sohbet desteğini düzeltmez.",
+      "nextBrowserFix": "Geliştirme sunucusu için tarayıcı sekmesi açma henüz kullanılamıyor. machine-link --port bir bağlantı döndürür, ancak bu bağlantı üzerinden tarayıcı erişimi doğrulanmadı. Yalnızca bir bağlantının döndürülmesi, porta erişilebildiğini kanıtlamaz.",
+      "nextPortFix": "Bu makine bağlantısı üzerinden yerel port listeleme ve yönlendirme henüz kullanılamıyor. machine-link bir port bağlantısı döndürebilir; localhost yönlendirmesi oluşturmaz ve tarayıcıdan erişilebilirlik doğrulanmadı.",
+      "nextForkFix": "Bu imajdan oluşturulan makinelerde çatallama henüz kullanılamıyor. Yeni bir makine oluşturup deponuzu orada klonlayın; yeni makine, özgün makinenin dosyalarını kopyalamaz.",
+      "nextIdleFix": "Boştayken otomatik duraklatma henüz kullanılamıyor. İşiniz bittiğinde makineyi kendiniz duraklatın ve gerektiğinde devam ettirin. Off, kabul edilen tek boşta duraklatma ayarıdır.",
+      "nextSecretsFix": "Gizli bilgi adlarını .cmux/machine.toml içinde bildirin, apply-machine-config ile yapılandırmayı uygulayın ve deliver-secrets öncesinde kurulumun tamamlanmasını bekleyin. Değerleri secret set NAME ile giriş istemini veya stdin kullanarak saklayın. Bu aktarım akışı, bu imajda henüz uçtan uca doğrulanmadı.",
+      "nextGithubFix": "Makinenin terminalinde gh auth login çalıştırın ve Git kimliğinizi orada yapılandırın. setup-github, Mac’te bir Git kimliği gerektirir; doğrulama sırasında bu hatayı neden belirtmeden döndürdü.",
+      "nextExecFix": "exec kısa komutlar içindir ve 25 saniye sonra durur. Derlemeler, ajanlar ve uzun süre çalışan sunucular için makinedeki bir terminali kullanın.",
+      "nextSupport": "Tanı bilgilerini toplayın",
+      "nextSupportBody": "diagnostics çalıştırın ve bir sorun bildirirken hata mesajını ve ne yapmaya çalıştığınızı ekleyin. Çıktıyı herkese açık olarak paylaşmadan önce inceleyin; hesap ayrıntılarını, makine adreslerini ve diğer özel bilgileri kaldırın.",
+      "legacyTitle": "Önceki sürümler: güvenlik ve yaygın sorunlar",
+      "legacyIntro": "Aşağıdaki bilgiler önceki cmux sürümleri için korunmuştur. Buradaki cmux vm ve cmux auth örnekleri NEXT komutları değildir. NEXT makine imajından kaynaklanan retler ve geçici çözümler için yukarıdaki bölümü kullanın."
     },
     "ui": {
       "onThisPage": "Bu sayfada",
@@ -3422,6 +3548,231 @@
     "download": "Mac için NIGHTLY indir",
     "warning": "Nightly derlemeler hatalar veya tamamlanmamış özellikler içerebilir. Bir sorun oluşursa <githubLink>GitHub</githubLink> veya <discordLink>Discord daki #nightly-bugs</discordLink> kanalında bildirin ve kararlı sürüme geçin."
   },
+  "next": {
+    "pricing": {
+      "comingSoon": "Çok yakında.",
+      "classicLink": "Klasik cmux planlarını mı arıyorsunuz? <link>cmux classic fiyatlarına</link> bakın."
+    },
+    "title": "cmux NEXT NIGHTLY",
+    "subtitle": "Yeni cmux uygulamasının önizleme sürümleri",
+    "metaTitle": "cmux — Ajanlarla çalışmak için açık kaynaklı çoklayıcı",
+    "metaDescription": "cmux: Ajan tabanlı çalışma için açık kaynaklı çoklayıcı. Ghostty terminalleri, ajan sohbetleri ve Chromium tarayıcıları tek bir uygulamada; hepsini Chief koordine eder.",
+    "description": "cmux NEXT NIGHTLY, son commit'ten otomatik olarak derlenen bir sonraki cmux sürümünün önizlemesidir. cmux NIGHTLY olarak yüklenir (bundle ID com.cmuxterm.app.nightly); bu yüzden cmux NIGHTLY'nin yerini alır ve cmux ile yan yana çalışır. Apple çipli bir Mac gerektirir.",
+    "download": "Mac için NEXT NIGHTLY'yi indir",
+    "warning": "NEXT NIGHTLY sürümleri hatalar veya tamamlanmamış özellikler içerebilir. Bir sorun olursa <githubLink>GitHub</githubLink> üzerinden veya <discordLink>Discord'daki #nightly-bugs</discordLink> kanalında bildirin ve kararlı sürüme geri dönün.",
+    "landing": {
+      "classicCallout": "Eski: <link>cmux classic</link>",
+      "tagline": "Ajan tabanlı çalışma için açık kaynaklı çoklayıcı.",
+      "subtitle": "Ghostty terminalleri, ajan sohbetleri ve Chromium tarayıcıları tek bir uygulamada; hepsini Chief koordine eder. Dikey sekmeler, ajanlar ilgi gerektirdiğinde bildirim halkaları, bölünmüş paneller ve programlanabilirlik için bir CLI.",
+      "heroAlt": "cmux: Yana kayan bir şeritte Ghostty terminal sütunları, kenar çubuğunda renkli çalışma alanı grupları",
+      "docsLink": "Belgeleri okuyun",
+      "showcases": {
+        "split": {
+          "title": "Tek pencere. Tüm ajanlar.",
+          "body": "Sorun, bölün, çalıştırın ve gezinin; pencereden çıkmadan.",
+          "label": "cmux: bir ajan sohbetine soru sorup ardından bölmelerde terminal ve tarayıcı açmak",
+          "points": {
+            "ask": {
+              "title": "Her şeyi sorun",
+              "body": "Yeni bir sekmeye yazın, gerisini bir ajan halletsin."
+            },
+            "split": {
+              "title": "Bölün",
+              "body": "⌘D sağda, ⇧⌘D altta bir bölme açar."
+            },
+            "terminal": {
+              "title": "Her CLI",
+              "body": "Codex, Claude Code ya da başka herhangi biri, bir Ghostty terminalinde."
+            },
+            "models": {
+              "title": "Modeli seçin",
+              "body": "Opus, Gemini ya da GPT; her sohbet için ayrı."
+            },
+            "extensions": {
+              "title": "Uzantılarınız",
+              "body": "Chrome uzantılarınızla gerçek Chromium sekmeleri."
+            },
+            "keepGoing": {
+              "title": "Devam edin",
+              "body": "Siz gezinirken ajan yanıtlamaya devam eder."
+            }
+          }
+        },
+        "chief": {
+          "title": "Chief'e devredin",
+          "body": "Chief'e ne yapılmasını istediğinizi söyleyin. Nasıl çalıştığınızı hatırlar, ajanları kendi çalışma alanlarında başlatır ve bağlantılarla rapor verir.",
+          "label": "cmux: Chief ajanları gönderip çalışma alanlarını raporluyor",
+          "points": {
+            "status": {
+              "title": "İstediğinizde durum",
+              "body": ": sizi neyin beklediğini sorun, PR'ları, kontrolleri ve sonraki adımları alın"
+            },
+            "images": {
+              "title": "Ekran görüntüleri",
+              "body": ": bir tane yapıştırın, Chief onu başlattığı ajana iletsin"
+            },
+            "harness": {
+              "title": "Kendi harness'ınız",
+              "body": ": Chief'i Claude Code veya Codex üzerinde, kendi modeliniz ve efor seviyenizle çalıştırın"
+            },
+            "memory": {
+              "title": "Hafıza",
+              "body": ": ona söylediklerinizi sohbetler boyunca hatırlar; okuyup düzenleyebileceğiniz düz dosyalarda"
+            }
+          }
+        },
+        "use": {
+          "title": "Bilgisayarını ve tarayıcını kullanan ajanlar",
+          "body": "Herhangi bir sohbette @Computer Use veya @Browser Use'u anın. Ajan uygulamalarını açar ve sitelerde bir tarayıcı bölmesinde tıklayarak ilerler; arka planda, imlecini almadan.",
+          "browserLabel": "cmux: bir ajan tarayıcı bölmesinde cmux.com'u açıp belgeleri buluyor",
+          "computerLabel": "cmux: Computer Use arka planda Hesap Makinesi'ni açıp 9 + 10'u topluyor",
+          "points": {
+            "chromium": {
+              "title": "Gerçek Chromium",
+              "body": ": kullandığınız sekmeler, oturumlar ve uzantılar"
+            },
+            "badge": {
+              "title": "Her zaman görünür",
+              "body": ": sayfadaki bir rozet hangi ajanın kullandığını gösterir"
+            },
+            "background": {
+              "title": "Arka planda",
+              "body": ": farenizi, klavyenizi ya da odağınızı asla almaz"
+            },
+            "apps": {
+              "title": "Her uygulama",
+              "body": ": burada Hesap Makinesi; Xcode, Figma ve Sistem Ayarları da olur"
+            },
+            "sidebar": {
+              "title": "Kenar çubuğunda ilerleme",
+              "body": ": çalışırken dönen simge, bitince halka"
+            }
+          }
+        },
+        "sessions": {
+          "title": "Birbiriyle konuşan sohbetler",
+          "body": "Bir sohbeti başka bir sohbette anın, ajan onu okusun; iş kopyala-yapıştır olmadan ajanlar arasında ilerlesin.",
+          "label": "cmux: yan yana iki ajan sohbeti, biri diğerini okuyup yanıtlıyor",
+          "points": {
+            "models": {
+              "title": "Her sohbete farklı model",
+              "body": ": birinde Claude, diğerinde Gemini, yan yana"
+            },
+            "linked": {
+              "title": "Bağlantılı sohbetler",
+              "body": ": bağlamını almak için bir sohbeti adıyla anın"
+            },
+            "running": {
+              "title": "Hep çalışır",
+              "body": ": sohbetler ve terminaller kapatma, güncelleme ve çökmelerden sonra da sürer"
+            }
+          }
+        }
+      },
+      "faqTitle": "SSS",
+      "faqMore": "Daha fazla soru",
+      "communityMore": "Topluluktan daha fazlası",
+      "faq": {
+        "whatIs": {
+          "q": "cmux nedir?",
+          "a": "Ajan tabanlı çalışma için açık kaynaklı çoklayıcı ve cmux'ın bir sonraki sürümü. Rust çekirdeği üzerinde Swift ile yazılmış tek bir yerel Mac uygulaması; ajanlarınızı, Ghostty terminallerini ve Chromium tarayıcı sekmelerini bu Mac'te, kendi makinelerinizde ya da cmux Cloud'da bir araya getirir ve Chief bunları koordine eder."
+        },
+        "os": {
+          "q": "cmux bir işletim sistemi mi?",
+          "a": "Hayır. cmux, Mac'inizde düzenleyicinizin ve diğer her şeyin yanında çalıştırdığınız bir uygulamadır. Zaten kullandıklarınızı, yani ajanlarınızı, terminallerinizi, tarayıcı sekmelerinizi ve makinelerinizi tek bir pencerede toplar ve pencere kapandığında arka planda çalışmaya devam ettirir."
+        },
+        "ghostty": {
+          "q": "cmux'ın Ghostty ile ilişkisi nedir?",
+          "a": "cmux, Ghostty'nin bir fork'u değildir. Her terminali, Ghostty'nin içindeki kütüphane olan <ghosttyLink>libghostty</ghosttyLink> ile çizer; tıpkı uygulamaların web görünümleri için WebKit kullanması gibi. Ghostty yapılandırmanızı (<code>~/.config/ghostty/config</code>) okur; böylece temalar, yazı tipleri, renkler, imleç ve kısayollarınız aynen gelir."
+        },
+        "browser": {
+          "q": "Tarayıcı gerçek Chrome mu?",
+          "a": "Tarayıcı sekmeleri, Chrome'un temelindeki açık kaynak motor Chromium ile cmux içinde çalışır. Chrome Web Store'dan uzantı yükleyebilirsiniz: parola yöneticileri, reklam engelleyiciler ve geliştirici araçları çalışır; cmux'ta henüz olmayan Chrome özelliklerine ihtiyaç duyan birkaç uzantı çalışmaz. DevTools, profiller ve Chrome'dan çerez aktarımı da çalışır. Herhangi bir sekme veya site bunun yerine WebKit kullanabilir; birkaç yayın sitesi varsayılan olarak bunu yapar."
+        },
+        "layout": {
+          "q": "Çalışma alanları, sekmeler, sütunlar, ekranlar ve alanlar nasıl bir araya gelir?",
+          "a": "Bir alan, pencereleri ve çalışma alanlarını içerir. Çalışma alanları kenar çubuğunda alt alta dizilir. Bir çalışma alanının bir veya daha fazla ekranı vardır. Ekran, yana kayan bir sütun şerididir; sütun, aşağı kayan bir satır yığınıdır; satır ise yan yana veya üst üste bölünmüş bölmeleri tutar. Her bölmenin kendi sekme sırası vardır. Gruplar; çalışma alanlarını, ekranları veya sekmeleri bir ad ve renk altında toplar. Bkz. <layoutLink>Düzen</layoutLink>."
+        },
+        "platform": {
+          "q": "Hangi sistemde çalışır?",
+          "a": "Apple çipli ve macOS 14 Sonoma veya üzeri bir Mac'te. Ayrıca çalışma alanlarını SSH üzerinden kendi Mac ve Linux makinelerinizde ve cmux Cloud makinelerinde çalıştırabilir. Bir iPhone uygulaması beta aşamasında."
+        },
+        "agents": {
+          "q": "Hangi kodlama ajanlarıyla çalışır?",
+          "a": "Hepsiyle. Terminalde çalışan her ajan bir cmux terminalinde çalışır: Claude Code, Codex, Gemini CLI, OpenCode, Amp, Aider ve diğerleri. Claude Code, Codex, OpenCode ve Pi gibi Agent Client Protocol konuşan ajanlar, araç çağrılarını ve diff'lerini gösteren sohbet sekmeleri olarak da çalışabilir."
+        },
+        "orchestration": {
+          "q": "Chief nedir?",
+          "a": "Home ekranındaki asistan Chief, ajanları kendi çalışma alanlarında başlatır, izler ve biri size ihtiyaç duyduğunda haber verir. Her alt ajanın kendi çalışma alanı ve sohbeti olur; böylece onu diğerleri gibi açabilir, okuyabilir ve durdurabilirsiniz. <code>cmux agent launch-claude-teams</code> ve <code>launch-codex-teams</code> takım arkadaşlarını bölmeler olarak çalıştırır."
+        },
+        "notifications": {
+          "q": "Bildirimler nasıl çalışır?",
+          "a": "Bir terminal veya ajan ilgi beklediğinde bölmesinde bir bildirim halkası belirir; sekmesi, çalışma alanı satırı, ekran çubuğu ve Dock rozeti onu okunmamış olarak gösterir. Bildirimler standart terminal bildirim kodlarından (OSC 9, 99 ve 777), ajan hook'larından veya <code>cmux notify</code> ile tetiklenir. Bölmede bir tıklama veya tuş vuruşu onu temizler, ⇧⌘U en sonuncusuna atlar; halkaların ne zaman temizleneceğini ve macOS bildirimlerinin gösterilip gösterilmeyeceğini siz seçersiniz. Bkz. <notificationsLink>Bildirim halkaları</notificationsLink>."
+        },
+        "scriptable": {
+          "q": "cmux programlanabilir mi?",
+          "a": "Evet. Yaklaşık 900 komut uygulamadaki her eylemi kapsar ve çoğu aynı zamanda MCP aracıdır: çalışma alanları ve sütunlar oluşturun, bölmeleri bölün, girdi gönderin, bir terminalin ekranını okuyun, ekran görüntüsü alın ve tarayıcı sekmelerini yönetin. Bir cmux terminalinde <code>cmux --help</code> çalıştırın veya <cliLink>CLI ve MCP başvurusuna</cliLink> bakın."
+        },
+        "remote": {
+          "q": "Uzak makinelerle kullanabilir miyim?",
+          "a": "Evet. SSH veya Tailscale üzerinden bir Mac mini, Linux makinesi ya da sunucu ekleyin; çalışma alanları kenar çubuğunuzda onun adı altında görünür. Oradaki ajanlar dizüstü bilgisayarınız uyurken de çalışmaya devam eder ve uzak bir çalışma alanındaki tarayıcı sekmeleri o makinenin localhost portlarını açabilir. cmux Cloud makineleri de aynı şekilde çalışır."
+        },
+        "sessions": {
+          "q": "Uygulama kapanınca veya güncellenince ne olur?",
+          "a": "Terminalleriniz ve ajanlarınız çalışmaya devam eder. Uygulama penceresinde değil, arka plan süreçlerinde yaşarlar; bu yüzden çıkış, güncelleme veya çökme onları sonlandırmaz ve yeni derleme onları kaydırma geçmişleriyle birlikte devralır. İstediğinizde Çık ve Oturumları Sonlandır onları durdurur."
+        },
+        "shortcuts": {
+          "q": "Klavye kısayollarını değiştirebilir miyim?",
+          "a": "Evet. Her eyleme bir kısayol atanabilir. Bunları Ayarlar'dan veya <code>~/.config/cmux/cmux-next.json</code> içindeki <code>shortcuts.bindings</code> altından değiştirin. ⌘J ardından ? tüm kısayollarda arama yapar; Ghostty yapılandırmanızdaki kısayollar da geçerli kalır. Bkz. <shortcutsLink>varsayılan kısayollar</shortcutsLink>."
+        },
+        "customize": {
+          "q": "cmux'i özelleştirebilir miyim?",
+          "a": "Evet. Ayarlar'da (⌘,) her seçenek vardır ve her biri <code>~/.config/cmux/cmux-next.json</code> içinde bir anahtardır. Her alanın kendi teması ve terminal varsayılanları olabilir, kenar çubuğu kendi bölümlerinizi alır ve <code>cmux customize</code> ile bir değişikliği sade sözlerle isteyip canlı önizleyebilir, sonra uygulayabilir veya atabilirsiniz."
+        },
+        "tmux": {
+          "q": "tmux ile karşılaştırıldığında nasıl?",
+          "a": "tmux terminalleri çoklar; cmux ise ajan tabanlı çalışmayı çoklar: terminaller, ajan sohbetleri, tarayıcı sekmeleri ve makineler, üstünde de yerel bir Mac uygulaması. Aynı oturum uygulamada, bir terminal arayüzünde (<code>cmux</code> çalıştırın) ve diğer makinelerinizden görünür. <code>splitw</code> ve <code>send-keys</code> gibi tmux tarzı kısaltmaları korur (<code>cmux help shorthands</code>). Pek çok kişi hâlâ cmux terminallerinde tmux çalıştırıyor ve bu her zamanki gibi çalışır."
+        },
+        "skills": {
+          "q": "cmux'ın ajanlar için skill'leri var mı?",
+          "a": "Evet. <code>cmux skill show</code>, CLI'ın kendisinden üretilen CLI ajan rehberini yazdırır ve cmux'ta başlattığınız ajanlar cmux araçlarını varsayılan olarak alır. Daha fazla skill, açık <skillsLink>cmux-skills</skillsLink> koleksiyonunda."
+        },
+        "free": {
+          "q": "cmux ücretsiz mi?",
+          "a": "Evet. Uygulama, CLI, terminaller, tarayıcı sekmeleri, uzak makineler ve Home ücretsizdir; kendi Claude Code veya Codex oturumunuzu ya da kendi API anahtarınızı kullanan ajanlar ek ücret gerektirmez. cmux kredileri yalnızca cmux'ın sizin için çalıştırdıklarını öder: cmux üzerinden modeller ve Cloud makine süresi. Kaynak kodu <githubLink>GitHub</githubLink>'da."
+        },
+        "ios": {
+          "q": "iPhone uygulaması var mı?",
+          "a": "Evet, beta sürümünde: bir ajanın izin isteğini telefonunuzdan yanıtlayın. Erken erişim <proLink>cmux Pro</proLink> ile gelir."
+        },
+        "support": {
+          "q": "cmux'ı nasıl destekleyebilirim?",
+          "a": "cmux ücretsiz ve açık kaynaktır, her zaman da öyle kalacak. Onu desteklemek ve Cloud makineleri ile iPhone uygulaması dahil yeniliklere erken erişmek için <proLink>cmux Pro</proLink> alın."
+        },
+        "feature": {
+          "q": "Bir hata buldum veya bir fikrim var",
+          "a": "Bize söyleyin. GitHub'da bir <issuesLink>issue</issuesLink> veya <prLink>pull request</prLink> açın, <discordLink>Discord'daki #nightly-bugs</discordLink> kanalına yazın ya da <mailLink>bize e-posta gönderin</mailLink>."
+        }
+      },
+      "ctaTitle": "Ajanlarınız daha iyi bir evi hak ediyor."
+    },
+    "tryInCmux": {
+      "title": "Bunu cmux'ta gerçekten deneyin",
+      "download": "Mac için indir",
+      "notNow": "Şimdi değil",
+      "chief": "Bu pencere bir önizleme. cmux'ta Chief yanıt verir ve sizin için ajanları başlatır.",
+      "agent": "Bu pencere bir önizleme. cmux'ta bir ajan bunu üstlenir ve çalışmaya başlar.",
+      "unknownTitle": "{url} adresini cmux'ta aç",
+      "unknownDetail": "Bu önizlemede yalnızca birkaç sayfa var. cmux'ta her sekme, oturumlarınız ve uzantılarınızla gerçek Chromium'dur.",
+      "trail": {
+        "browserUse": "Ajanlar cmux'ta Browser Use ile bunun gibi sayfalarda gezinir.",
+        "bookmarks": "Yer imleri, geçmiş ve oturumlar cmux'a sizinle gelir.",
+        "extensions": "Chrome uzantılarınız cmux'un tarayıcı sekmelerinde çalışır.",
+        "profiles": "Her tarayıcı profili cmux'ta kendi oturumlarını tutar.",
+        "menu": "Chromium menüsünün tamamı cmux'ta."
+      }
+    }
+  },
   "languageSwitcher": {
     "label": "Dil"
   },
@@ -3435,6 +3786,7 @@
     "unsupportedParams": "Bu bağlantı cmux'un reddedeceği desteklenmeyen parametreler içeriyor: {params}",
     "conflictingParams": "Bu bağlantı birlikte kullanılamayan parametreleri içerir: {params}",
     "invalidParams": "Bu bağlantı geçersiz parametre değerleri içeriyor: {params}",
+    "ignoredParams": "cmux kullanmadığı parametreleri yok sayar: {params}. Oturum yine de açılır.",
     "fixParams": "URL parametrelerini düzeltin ve ardından bu sayfayı yeniden yükleyin.",
     "examplePrefix": "Bir gör",
     "exampleLink": "örnek bağlantı",
@@ -3458,6 +3810,16 @@
       "title": "Kuralları cmux'ta açın",
       "intro": "Bu sayfa geçerli cmux çalışma alanındaki kuralları açar.",
       "fallback": "cmux önce kuralları gösterir ve bunları geçerli çalışma alanına yapıştırmadan önce sorar. cmux açılmazsa cmux'u yükleyin ve cmux'da aç'a tekrar tıklayın."
+    },
+    "agent": {
+      "metaTitle": "Ajan oturumunu cmux'ta aç",
+      "metaDescription": "cmux kullanılamadığında kurulum seçeneğiyle, bir ajan oturumuna giden cmux derin bağlantısını web'den açın.",
+      "title": "Ajan oturumunu aç",
+      "intro": "Bu Mac oturuma zaten erişebiliyorsa bu bağlantı ajanın oturumunu cmux'ta açar. Bağlantının kendisi hiçbir erişim izni vermez.",
+      "fallback": "cmux açılmazsa cmux'u yükleyin ve cmux'ta Aç'a yeniden tıklayın. cmux oturumu yalnızca bu Mac ona zaten erişebiliyorsa açar.",
+      "nameLabel": "Ad: {value}",
+      "hostLabel": "Ana makine: {value}",
+      "harnessLabel": "Çalıştırıcı: {value}"
     }
   },
   "download": {
@@ -3468,7 +3830,10 @@
     "subtext": "İndirme başlamadıysa <link>buraya</link> tıklayın."
   },
   "testimonialSubtitles": {
-    "steipete": "OpenClaw yaratıcısı. PSPDFKit kurucusu."
+    "steipete": "OpenClaw yaratıcısı. PSPDFKit kurucusu.",
+    "mitchellh": "Ghostty'nin yaratıcısı ve HashiCorp'un kurucusu",
+    "schrockn": "Dagster'ın yaratıcısı. GraphQL'in ortak yaratıcısı.",
+    "egrefen": "Google DeepMind Araştırma Direktörü"
   },
   "brandAssets": {
     "metaTitle": "Marka varlıkları",
@@ -5278,7 +5643,18 @@
     "billingUnavailable": "Faturalandırma şu anda kullanılamıyor. Lütfen daha sonra tekrar deneyin.",
     "signedOutNotice": "Oturum açmadınız. Mevcut planınızı görmek veya önceki bir satın almayı geri yüklemek için oturum açın.",
     "signedOutSignIn": "Oturum aç",
-    "manageInAppStore": "App Store'da yönet"
+    "manageInAppStore": "App Store'da yönet",
+    "go": {
+      "name": "Plus",
+      "cta": "Plus seç",
+      "featuresLead": "Dahil olanlar:",
+      "features": [
+        "Duraklatılan makine dahil toplam 1 kayıtlı VM",
+        "2–8 vCPU · 4–16 GiB RAM · 16–128 GiB disk",
+        "Topluluk desteği",
+        "Aylık saat sınırı yok"
+      ]
+    }
   },
   "platforms": {
     "macos": "macOS",
@@ -5306,6 +5682,17 @@
     "successBody": "{platform} sürümü hazır olduğunda sana e-posta göndereceğiz.",
     "successBodyAny": "cmux senin platformun için hazır olduğunda sana e-posta göndereceğiz.",
     "done": "Tamam"
+  },
+  "ios": {
+    "ctaAppStore": "App Store’dan indirin",
+    "chiefAlt": "Mac’teki projeler hakkında Chief ile sohbet",
+    "workspacesAlt": "iPhone’da cmux içinde Mac’teki çalışma alanlarının listesi",
+    "galleryTitle": "iPhone için cmux’a göz atın",
+    "terminalLabel": "Terminalde {name}",
+    "chatLabel": "{name} ile sohbet",
+    "browserLabel": "Tarayıcı",
+    "tabsLabel": "Sekmelere genel bakış",
+    "galleryItemAlt": "iPhone’da cmux içinde {name}"
   },
   "browserDownloads": {
     "eyebrow": "cmux tarayıcısı",
@@ -5496,6 +5883,8 @@
     "errorInvalidCode": "Bu kod geçersiz. E-postanı kontrol edip tekrar dene.",
     "errorInvalidTotp": "Bu iki adımlı doğrulama kodu geçersiz.",
     "errorSignUpNotAllowed": "Şu anda yeni hesap oluşturulamıyor.",
+    "errorEmailUnverified": "Bu e-postanın zaten bir hesabı var, ancak adres henüz doğrulanmadı. Kaydolduğun yöntemle giriş yap, ardından giriş kodlarını kullanmak için e-postanı doğrula.",
+    "useEmailPasswordInstead": "E-posta ve şifreyle giriş yap",
     "errorPasskey": "Geçiş anahtarıyla giriş tamamlanmadı. Tekrar dene veya başka bir yöntem kullan.",
     "errorGeneric": "Bir sorun oluştu. Tekrar dene."
   },

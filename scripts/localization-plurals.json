@@ -722,6 +722,12 @@
       1
     ]
   },
+  "terminal.copyConfirmation.characters": {
+    "source": "Copied %lld characters",
+    "arguments": [
+      1
+    ]
+  },
   "terminalSharing.chip.hiddenColumns": {
     "source": "%ld cols hidden",
     "arguments": [
@@ -778,6 +784,12 @@
   },
   "mobile.agentFeed.question.progressSummary": {
     "source": "%lld of %lld answered",
+    "arguments": [
+      1
+    ]
+  },
+  "chief.settings.lastTurn.toolCalls": {
+    "source": "%lld tool calls",
     "arguments": [
       1
     ]

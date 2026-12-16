@@ -14,6 +14,31 @@
     "benefitSuperpowers": "Pianificazione, TDD, subagenti e revisione"
   },
   "vmErrors": {
+    "allocationUnavailable": {
+      "title": "Richiesta Cloud VM ritardata",
+      "message": "L’allocazione di una Cloud VM non è temporaneamente disponibile.",
+      "action": "Attendi un minuto, quindi riprova con la stessa chiave di idempotenza."
+    },
+    "snapshotIdempotencyRequired": {
+      "title": "La richiesta di snapshot richiede una chiave di ripetizione",
+      "message": "Gli snapshot di Cloud VM richiedono una chiave di idempotenza.",
+      "action": "Riprova con un Idempotency-Key stabile di massimo 128 caratteri."
+    },
+    "snapshotInProgress": {
+      "title": "Snapshot ancora in corso",
+      "message": "Uno snapshot con questa chiave di idempotenza è ancora in esecuzione per questa Cloud VM.",
+      "action": "Attendi il completamento del primo snapshot, quindi riprova con la stessa chiave di idempotenza."
+    },
+    "snapshotIdempotencyConflict": {
+      "title": "Chiave di nuovo tentativo dello snapshot già usata",
+      "message": "Questa chiave di idempotenza è già stata usata per un’altra richiesta di snapshot su questa Cloud VM.",
+      "action": "Usa una nuova chiave di idempotenza per uno snapshot con un altro nome."
+    },
+    "snapshotQuota": {
+      "title": "Limite di snapshot raggiunto",
+      "message": "Questa Cloud VM ha raggiunto il limite di snapshot.",
+      "action": "Elimina uno snapshot esistente, quindi riprova con la stessa chiave di idempotenza."
+    },
     "guestInstall": {
       "title": "Configurazione della Cloud VM incompleta",
       "reason": "La configurazione guest della Cloud VM non è stata completata.",
@@ -54,6 +79,11 @@
       "title": "La macchina è occupata",
       "message": "Questa macchina si sta avviando, mettendo in pausa o non è in esecuzione, quindi ora non può farlo.",
       "action": "Attendi un momento e riprova. Controlla lo stato della macchina con cmux vm ls e riprendila prima se è in pausa."
+    },
+    "hostRecovery": {
+      "title": "L'host della macchina è in fase di ripristino",
+      "message": "Il disco di questa macchina si trova su un host Cloud in fase di ripristino, quindi non può ancora avviarsi. I suoi file sono conservati.",
+      "action": "Riprova tra qualche minuto. Non eliminare né ricreare la macchina: il suo disco è conservato e torna con lei. Se dopo un'ora ancora non si avvia, contatta il supporto con l'ID di traccia."
     },
     "networkRuleCapacity": {
       "title": "Regole di rete al limite",
@@ -105,14 +135,14 @@
       "action": "cmux vm new --size {max}g"
     },
     "goLimit": {
-      "savedMessage": "Go include due VM salvate, compresa quella in esecuzione.",
+      "savedMessage": "Plus: 1 VM salvata in totale, anche se in pausa",
       "savedAction": "cmux vm ls\ncmux vm rm <id>\ncmux billing checkout --plan pro",
-      "activeMessage": "Go consente una VM in esecuzione alla volta.",
+      "activeMessage": "Plus: 1 VM Cloud",
       "activeAction": "cmux vm pause <id>\ncmux billing checkout --plan pro",
-      "hoursMessage": "Go ha esaurito le 40 ore di VM di questo mese. Le VM salvate saranno disponibili nel prossimo periodo di fatturazione.",
+      "hoursMessage": "Plus: Nessun limite mensile di ore",
       "hoursAction": "cmux billing checkout --plan pro",
-      "shapeMessage": "Go supporta 2 vCPU, 4 GiB di RAM e 16 GiB di disco.",
-      "shapeAction": "cmux vm new --size 4g\ncmux billing checkout --plan pro"
+      "shapeMessage": "Plus: 2–8 vCPU · 4–16 GiB RAM · 16–128 GiB disk",
+      "shapeAction": "cmux vm new --size 8g\ncmux billing checkout --plan max"
     },
     "planBudget": {
       "computeTitle": "Quota di calcolo {plan} esaurita",
@@ -132,7 +162,7 @@
       "action": "Metti in pausa o elimina una VM."
     },
     "activeLimit": {
-      "counted": "Conteggiate ora: {machines}. Le macchine in pausa non vengono conteggiate.",
+      "counted": "Macchine conteggiate: {machines}. Anche le macchine in pausa contano nel limite.",
       "provisioning": "{name} (in provisioning)",
       "separator": ", "
     }
@@ -174,7 +204,10 @@
     "signupPendingBody": "Se hai già un account, accedi con il metodo usato in precedenza. Se hai appena creato un account, verifica la tua email prima di accedere.",
     "genericTitle": "Accesso non completato",
     "genericBody": "Riprova. Se il problema persiste, contatta l'assistenza.",
-    "backToSignIn": "Torna all'accesso"
+    "backToSignIn": "Torna all'accesso",
+    "chatgptLinkTitle": "Accedi una volta per collegare ChatGPT",
+    "chatgptLinkBody": "Questa email ha già un account cmux. Accedi con il metodo usato in precedenza e ChatGPT verrà collegato a quell’account.",
+    "chatgptEmailUnverifiedBody": "L’email del tuo account ChatGPT non è verificata. Verificala con OpenAI o accedi in un altro modo."
   },
   "cloudPublicationAccess": {
     "title": "Non hai accesso",
@@ -186,7 +219,8 @@
     "footer": "L’accesso è gestito da cmux."
   },
   "common": {
-    "downloadForMac": "Scarica per Mac",
+    "downloadAccessibleName": "Scarica per Mac",
+    "download": "Scarica",
     "viewOnGitHub": "Vedi su GitHub",
     "closeMenu": "Chiudi menu",
     "openMenu": "Apri menu",
@@ -195,6 +229,7 @@
     "readTheDocs": "Leggi la documentazione",
     "viewChangelog": "Vedi il changelog",
     "otherPlatforms": "Altre piattaforme",
+    "otherBuilds": "Altre build:",
     "copyCode": "Copia codice",
     "copied": "Copiato"
   },
@@ -204,7 +239,9 @@
     "changelog": "Changelog",
     "community": "Community",
     "jobs": "Posizioni aperte",
-    "github": "GitHub"
+    "github": "GitHub",
+    "classicDocs": "documentazione classica",
+    "tryV2": "Prova cmux NEXT<description>, la prossima generazione di cmux</description>"
   },
   "footer": {
     "product": "Prodotto",
@@ -347,6 +384,8 @@
     "typingCodingAgents": "agenti di codice",
     "typingMultitasking": "multitasking",
     "subtitle": "Terminale macOS nativo open source e gratuito basato su Ghostty. Tab verticali, anelli di notifica quando gli agenti hanno bisogno di attenzione, pannelli divisi e una <cliLink>CLI</cliLink> per la programmabilità.",
+    "nextCallout": "Novità: prova <link>cmux NEXT</link>, la prossima generazione di cmux.",
+    "tryV2Callout": "Prova <link>cmux v2</link>",
     "features": "Funzionalità",
     "faq": "FAQ",
     "communitySection": "Community",
@@ -397,13 +436,13 @@
     "faqCustomizeQ": "Posso personalizzare cmux?",
     "faqCustomizeA": "Sì. Il rendering del terminale usa la tua configurazione di Ghostty, quindi temi, font, colori e cursore vengono ereditati direttamente. Le impostazioni proprie di cmux in <path>~/.config/cmux/cmux.json</path> controllano la barra laterale, la barra dei tab, i pannelli divisi e il comportamento, e ogni <shortcutsLink>scorciatoia da tastiera</shortcutsLink> è modificabile. Vedi <link>configurazione</link>.",
     "faqIosQ": "Esiste un'app per iOS?",
-    "faqIosA": "Sì, in beta. Abbina il tuo iPhone al tuo Mac dalla finestra Mobile Connect e connettiti ai tuoi terminali dal telefono, con inoltro facoltativo delle notifiche del terminale. Viene distribuita su TestFlight come cmux BETA. L’accesso anticipato è incluso con <foundersLink>cmux Founders Edition</foundersLink>.",
+    "faqIosA": "Sì, in beta. Abbina il tuo iPhone al tuo Mac dalla finestra Mobile Connect e connettiti ai tuoi terminali dal telefono, con inoltro facoltativo delle notifiche del terminale. Viene distribuita su TestFlight come cmux BETA. L’accesso anticipato è incluso con <proLink>cmux Pro</proLink>.",
     "faqSkillsQ": "cmux ha le skill?",
     "faqSkillsA": "Sì. Le skill sono flussi di lavoro riutilizzabili che puoi assegnare a qualsiasi agente in esecuzione in cmux, per cose come il controllo della CLI, l'automazione dello spazio di lavoro, le impostazioni e le superfici del browser. Sfoglia la raccolta aperta su <skillsLink>cmux-skills</skillsLink>, oppure leggi la <link>documentazione delle skill</link>.",
     "faqBrowserQ": "Cosa può fare il browser integrato?",
     "faqBrowserA": "cmux può aprire un vero pannello browser accanto al tuo terminale, ed è completamente programmabile: naviga, cattura il DOM, fai clic, digita, valuta JavaScript e leggi l'attività della console e della rete tramite la stessa socket API. Gli agenti lo usano per verificare le proprie modifiche web senza uscire da cmux. Vedi l'<link>automazione del browser</link>.",
     "faqSupportQ": "Come posso supportare cmux?",
-    "faqSupportA": "cmux è gratuito e open source, e lo sarà sempre. Se vuoi sostenere lo sviluppo e ottenere l'accesso anticipato alle prossime novità, tra cui cmux AI, l'app iOS e le Cloud VMs, dai un'occhiata a <foundersLink>cmux Founders Edition</foundersLink>.",
+    "faqSupportA": "cmux è gratuito e open source, e lo sarà sempre. Se vuoi sostenere lo sviluppo e ottenere l'accesso anticipato alle prossime novità, tra cui cmux AI, l'app iOS e le Cloud VMs, dai un'occhiata a <proLink>cmux Pro</proLink>.",
     "faqFeatureQ": "Ho una richiesta di funzionalità o ho trovato un bug",
     "faqFeatureA": "Vogliamo saperlo. Apri una <issuesLink>issue</issuesLink> o una <prLink>pull request</prLink> su GitHub, oppure <mailLink>scrivici</mailLink>."
   },
@@ -484,7 +523,18 @@
         "grantedBody": "L’accesso Team è stato concesso a {team} dal team di cmux. Non c’è alcun abbonamento da gestire.",
         "seatsUsed": "{members} di {seats} utilizzati",
         "overSeat": "{team} ha {members} membri e {seats} posti pagati. I posti seguono il numero di membri, quindi l’abbonamento si aggiorna da solo.",
-        "addSeats": "Aggiungi posti"
+        "addSeats": "Aggiungi posti",
+        "enterprise": {
+          "current": "Piano attuale",
+          "body": "{team} ha un piano personalizzato concordato con il team di cmux. Contatta il team di cmux per modificarlo.",
+          "price": "Prezzo",
+          "perMonth": "{amount}/mese",
+          "machines": "Macchine cloud",
+          "pool": "vCPU / memoria condivise",
+          "largest": "Macchina più grande",
+          "size": "{vcpus} vCPU / {gb} GB",
+          "noLimit": "Nessun limite"
+        }
       },
       "teamList": {
         "heading": "Ambiti di fatturazione",
@@ -524,11 +574,14 @@
         "unavailable": {
           "cancelScheduled": "Riprendi il piano per modificarlo.",
           "granted": "Concesso da cmux. Non c'è nulla da modificare.",
+          "grantedNoCancel": "Concesso da cmux, quindi non c'è nulla da annullare.",
+          "paymentFailed": "Aggiorna il metodo di pagamento prima di cambiare piano.",
+          "foundersLifetime": "Founder's Edition include Pro a vita.",
           "adminOnly": "Solo gli amministratori del team possono modificare il piano."
         },
         "names": {
           "free": "Free",
-          "go": "Go",
+          "go": "Plus",
           "pro": "Pro",
           "max": "Max",
           "team": "Team"
@@ -540,9 +593,10 @@
             "Cronologia delle sessioni in locale"
           ],
           "go": [
-            "1 Cloud VM attiva",
-            "40 ore VM al mese",
-            "2 VM salvate"
+            "1 VM salvata in totale, anche se in pausa",
+            "2–8 vCPU · 4–16 GiB RAM · 16–128 GiB disco",
+            "Supporto della comunità",
+            "Nessun limite mensile di ore"
           ],
           "pro": [
             "Agenti cloud su Cloud VMs",
@@ -566,6 +620,7 @@
       "change": {
         "title": "Passare a {plan}?",
         "upgradeBody": "{plan} inizia ora. Oggi paghi {amount} per il resto di questo periodo di fatturazione. Dal {date} paghi {price} al mese.",
+        "upgradeBodyYearly": "{plan} inizia ora. Oggi paghi {amount} per il resto di questo periodo di fatturazione. Dal {date} paghi {price} all'anno.",
         "downgradeBody": "{plan} inizia ora. La parte non utilizzata del piano attuale, {credit}, viene accreditata sulle prossime fatture. La prossima fattura, il {date}, è di {amount}.",
         "confirm": "Passa a {plan}",
         "keep": "Mantieni il piano attuale",
@@ -578,6 +633,8 @@
         "title": "Annullare {plan}?",
         "body": "Mantieni {plan} fino al {date}. Dopo perderai:",
         "bodyNoDate": "Mantieni {plan} fino alla fine di questo periodo di fatturazione. Dopo perderai:",
+        "foundersBody": "Il tuo abbonamento {plan} termina il {date}. Dopo avrai Pro, che Founder's Edition include a vita.",
+        "foundersBodyNoDate": "Il tuo abbonamento {plan} termina alla fine di questo periodo di fatturazione. Dopo avrai Pro, che Founder's Edition include a vita.",
         "reasonLabel": "Perché annulli? (facoltativo)",
         "otherPlaceholder": "Raccontaci di più (facoltativo)",
         "confirm": "Annulla piano",
@@ -604,6 +661,12 @@
         "title": "Fatturato tramite l’App Store",
         "body": "Il tuo piano è stato acquistato nell’app cmux per iPhone ed è fatturato da Apple. Modificalo o annullalo nei tuoi abbonamenti dell’App Store.",
         "manage": "Gestisci nell’App Store"
+      },
+      "go": {
+        "name": "cmux Plus",
+        "activeBody": "Il piano Plus si rinnova il {date}.",
+        "pendingBody": "Il piano Plus termina il {date}.",
+        "monthlyPrice": "${amount}/mese"
       }
     },
     "mobileDevices": {
@@ -927,7 +990,12 @@
         "deleteConfirmBody": "L’operazione è irreversibile ed elimina tutti i dati associati al tuo account.",
         "deleteAcknowledge": "Ho capito che il mio account e i suoi dati verranno eliminati in modo permanente.",
         "deleteConfirm": "Elimina account",
-        "deleteError": "Impossibile eliminare l’account. Riprova."
+        "deleteError": "Impossibile eliminare l’account. Riprova.",
+        "deleteErrorPending": "L'account è già in fase di eliminazione. Riprova tra poco.",
+        "deleteErrorRetryable": "Impossibile completare l'eliminazione dell'account. Controlla la connessione e riprova.",
+        "deleteAppStoreTitle": "Il tuo abbonamento App Store continuerà a rinnovarsi",
+        "deleteAppStoreBody": "L'eliminazione del tuo account cmux non annulla l'abbonamento App Store. Apple continuerà ad addebitarti l'importo finché non lo annulli nell'App Store.",
+        "deleteAppStoreManage": "Gestisci abbonamento nell'App Store"
       }
     },
     "teams": {
@@ -938,7 +1006,7 @@
       },
       "plan": {
         "free": "Gratis",
-        "go": "Go",
+        "go": "Plus",
         "pro": "Pro",
         "max": "Max",
         "team": "Team"
@@ -1205,7 +1273,10 @@
           "failed": "non riuscita",
           "paused": "in pausa",
           "destroyed": "eliminata"
-        }
+        },
+        "wake": "Riattiva",
+        "waking": "Riattivazione…",
+        "wakeError": "Impossibile riattivare questa macchina. Riprova."
       },
       "network": {
         "open": "Rete",
@@ -2175,6 +2246,7 @@
           "canonicalAgentScratch": "Use a cmux-owned scratch directory for native agent panels, organized per session."
         },
         "app": {
+          "equalizeSplitsOnDividerDoubleClick": "Se attivo, un doppio clic su un divisore rende uguali le dimensioni dei pannelli nella sua riga o colonna. Le altre righe e colonne mantengono le proprie dimensioni.",
           "confirmQuit": "Controlla quando cmux chiede conferma prima di uscire. Le build DEV escono sempre immediatamente indipendentemente da questa impostazione. Il vecchio app.warnBeforeQuit è ancora accettato come fallback booleano.",
           "windowTitleTemplate": "Template opzionale per il titolo NSWindow. Se vuoto, conserva il comportamento predefinito esistente del titolo di cmux, incluso il fallback alla directory corrente. Segnaposto supportati: '{windowId}', '{windowToken}', '{activeWorkspace}', '{activeDirectory}', '{defaultTitle}', '{appName}'.",
           "devWindowDisplay": "Nome del display usato solo nelle build DEBUG quando si aprono nuove finestre. Un valore vuoto usa il valore predefinito del sistema.",
@@ -2252,12 +2324,20 @@
           "currentLineHighlight": "Colora la riga che contiene il cursore di testo quando non è selezionato nulla.",
           "tabWidth": "Quante colonne occupa una tabulazione. Le guide di rientro usano la stessa spaziatura."
         },
+        "actions": "Azioni riutilizzabili per la tavolozza dei comandi, le scorciatoie, i pulsanti della barra delle schede e il menu del pulsante più. Supporta builtin, command, agent, workspaceCommand, workspace, setting, settingPreset e text. Le azioni di testo incollano nel terminale attivo mantenendo le interruzioni di riga; submit: true preme Enter. Le azioni delle impostazioni richiedono una configurazione globale.",
         "remoteTmux": {
           "beta": {
             "newWorkspaceOnHost": {
               "enabled": "Quando è selezionato uno spazio di lavoro tmux remoto, «Nuovo spazio di lavoro» avvia una sessione tmux sull’host di quello spazio."
             }
           }
+        },
+        "chief": {
+          "description": "Chief, l’agente Home: se viene mostrato e quale harness, modello e sforzo usa.",
+          "enabled": "Mostra la riga Home e i punti di accesso a Chief. Se false, la riga Home, la scorciatoia Apri Chief, la voce di menu e le voci della palette comandi vengono nascoste.",
+          "harness": "Harness dell’agente su cui gira Chief: claude (Claude Code) o codex (Codex).",
+          "model": "Modello passato all’harness. Lascia vuoto per usare il predefinito dell’harness.",
+          "effort": "Sforzo di ragionamento passato all’harness, ad esempio low, medium o high. Lascia vuoto per usare il predefinito dell’harness."
         }
       },
       "exampleMarkdownFontSize": "Default body font size (points) for newly opened markdown viewers.",
@@ -2900,7 +2980,7 @@
       "intro": "L'app cmux per iOS è un companion per il tuo Mac. Abbina il tuo iPhone o iPad a un Mac che esegue cmux e collegati ai tuoi terminali dal telefono, con inoltro opzionale delle notifiche del terminale.",
       "betaNote": "L'app per iOS è in beta. Viene distribuita su TestFlight come cmux BETA.",
       "accessTitle": "Ottenere l'accesso",
-      "accessDesc": "L'app è distribuita tramite TestFlight. L'accesso anticipato è incluso con <foundersLink>cmux Founders Edition</foundersLink>, insieme ad altre funzionalità in anteprima.",
+      "accessDesc": "L'app è distribuita tramite TestFlight. L'accesso anticipato è incluso con <proLink>cmux Pro</proLink>, insieme ad altre funzionalità in anteprima.",
       "prereqTitle": "Prerequisiti",
       "prereqIntro": "Prima di iniziare ti serve:",
       "prereq1": "Un Mac che esegue cmux con l'accesso effettuato.",
@@ -2930,10 +3010,10 @@
       "enterpriseDesc": "Per un deployment self-hosted o air-gapped, contatta <link>founders@cmux.com</link>."
     },
     "cloudOverview": {
-      "title": "cmux Cloud",
-      "metaTitle": "cmux Cloud",
-      "metaDescription": "Esegui macchine Linux persistenti nel cloud da cmux e lascia che i tuoi agenti di codice continuino a lavorare anche dopo aver chiuso il Mac.",
-      "intro": "cmux Cloud ti offre macchine Linux persistenti nel cloud che si aprono come normali workspace di cmux. I terminali continuano a funzionare quando chiudi un riquadro, perdi la rete o chiudi il portatile, così gli agenti di codice possono continuare a lavorare e puoi ricollegarti da qualsiasi Mac con accesso effettuato.",
+      "title": "Guida rapida a cmux Cloud",
+      "metaTitle": "Guida rapida a cmux Cloud",
+      "metaDescription": "Inizia con cmux NEXT Cloud: accedi, crea una macchina Linux, apri terminale e desktop, metti in pausa, riprendi ed elimina la macchina.",
+      "intro": "Esegui i tuoi strumenti su una macchina Linux nel Cloud e usa il Mac per l’app. Questa guida usa i comandi di cmux NEXT, verificati il 2026-10-29. Le versioni precedenti usano una CLI diversa.",
       "betaNote": "cmux Cloud è in accesso anticipato ed è disponibile a meno che la tua organizzazione non lo disabiliti. Per usarlo, attiva Settings › Beta Features › Cloud Machines.",
       "whatTitle": "Che cos'è una macchina",
       "whatDesc": "Una macchina è un computer persistente nel cloud che appartiene a te o al tuo team. Conserva i suoi file, gli strumenti installati e i terminali in esecuzione. Trattala come un animale domestico, non come bestiame: installi una volta ciò che ti serve e ci torni più tardi.",
@@ -2959,12 +3039,27 @@
       "cliIntroDesc": "cmux vm e cmux cloud sono lo stesso comando. Esegui cmux vm senza verbo per elencare le tue macchine. Ogni verbo ha una pagina --help che funziona senza l'app, e cmux vm guide stampa una guida Markdown completa. Aggiungi --json a qualsiasi verbo per un output leggibile dalle macchine.",
       "baseTitle": "La tua macchina base",
       "baseDesc": "Ogni account ha una macchina base fissata. cmux vm base la apre e la crea la prima volta. cmux vm base reset crea una nuova macchina base e mantiene quella vecchia, così non perdi file per errore.",
-      "nextTitle": "Passaggi successivi",
+      "nextTitle": "Guida rapida a cmux Cloud",
       "nextMachines": "Macchine: dimensioni, piani, ridimensionamento, pausa, snapshot ed eliminazione.",
       "nextWorkspaces": "Workspace e agenti: terminali persistenti, agenti, notifiche e software installato.",
       "nextNetworking": "File e rete: caricamento di file, variabili d'ambiente, porte, desktop e URL pubblici.",
-      "nextCli": "Riferimento CLI Cloud: ogni verbo di cmux vm.",
-      "nextTroubleshooting": "Sicurezza e risoluzione dei problemi: come funziona l'accesso e come correggere gli errori comuni."
+      "nextCli": "Riferimento della CLI Cloud: azioni NEXT offerte, segreti e comandi di consegna.",
+      "nextTroubleshooting": "Risoluzione dei problemi di Cloud",
+      "nextIntro": "Esegui i tuoi strumenti su una macchina Linux nel Cloud e usa il Mac per l’app. Questa guida usa i comandi di cmux NEXT, verificati il 2026-10-29. Le versioni precedenti usano una CLI diversa.",
+      "nextSignIn": "1. Accedi",
+      "nextSignInBody": "Tieni cmux NEXT aperto sul Mac. Esegui questo comando, completa l’accesso nel browser e poi controlla l’elenco delle macchine.",
+      "nextCreate": "2. Crea una macchina",
+      "nextCreateBody": "Una macchina medium ha 4 CPU, 8 GB di memoria e un disco da 32 GB. Include claude, codex, gh, git, node, bun e python3. L’accesso agli strumenti è separato dall’accesso a cmux.",
+      "nextPending": "La creazione può restituire pending: true dopo 30 secondi e continuare in background. Controlla list-machines prima di crearne un’altra. Copia la destinazione restituita ({machineTarget}) nei comandi seguenti; la maggior parte dei comandi per le macchine la richiede anche se hai una sola macchina.",
+      "nextTerminal": "3. Apri un terminale",
+      "nextTerminalBody": "Usa --focus per mostrare il terminale nella finestra. Senza questa opzione, l’area di lavoro si apre in background. Esegui gh auth login, clona il repository e avvia claude o codex in questo terminale. Le schede di chat native degli agenti non sono ancora disponibili sulle macchine create dall’immagine verificata il 2026-10-29.",
+      "nextDesktop": "4. Apri il desktop",
+      "nextDesktopBody": "Questo apre il desktop della macchina in una scheda noVNC del browser. Il comando restituisce il controllo prima che la pagina finisca di caricarsi.",
+      "nextPause": "5. Metti in pausa e riprendi",
+      "nextPauseBody": "Metti in pausa manualmente la macchina quando hai finito; il disco viene conservato. La pausa automatica per inattività non è ancora disponibile. Riprendi la macchina quando ti serve di nuovo.",
+      "nextDelete": "6. Elimina la macchina quando hai finito",
+      "nextDeleteBody": "L’eliminazione rimuove la macchina e tutto il suo contenuto. Prima salva altrove il lavoro che vuoi conservare. Il comando restituisce il controllo prima che l’eliminazione sia terminata; controlla list-machines in seguito.",
+      "nextReference": "Riferimento della CLI Cloud"
     },
     "cloudMachines": {
       "title": "Macchine Cloud",
@@ -2988,9 +3083,9 @@
       "limitsTitle": "Limiti del piano",
       "limitsDesc": "Le tue macchine attive condividono un unico pool di vCPU e memoria. Usa una macchina grande o diverse piccole. Le macchine in pausa non usano il pool. Il disco è impostato per ogni macchina e non fa parte del pool.",
       "limitsFree": "Gli account gratuiti non possono creare macchine.",
-      "limitsPaid": "Gli account Pro e Founder's Edition possono avere fino a 5 macchine attive che condividono 20 vCPU e 40 GB di memoria. Una macchina è attiva mentre è in esecuzione o in avvio.",
-      "limitsTeam": "Gli account Team possono avere fino a 5 macchine attive per ogni postazione a pagamento. Ogni postazione a pagamento aggiunge 20 vCPU e 40 GB di memoria al pool del team.",
-      "limitsMax": "Gli account Max possono avere fino a 5 macchine attive che condividono 80 vCPU e 160 GB di memoria. Una macchina Max può usare fino a 64 GB e 32 vCPU, incluse le configurazioni da 24 GB / 12 vCPU e 32 GB / 16 vCPU; Pro e Team si fermano a 16 GB e 8 vCPU.",
+      "limitsPaid": "Gli account Pro e Founder's Edition possono avere fino a 5 macchine, incluse quelle in pausa che condividono 20 vCPU e 40 GB di memoria.",
+      "limitsTeam": "Gli account Team possono avere fino a 5 macchine, incluse quelle in pausa per ogni postazione a pagamento. Ogni postazione a pagamento aggiunge 20 vCPU e 40 GB di memoria al pool del team.",
+      "limitsMax": "Gli account Max possono avere fino a 5 macchine, incluse quelle in pausa che condividono 80 vCPU e 160 GB di memoria. Una macchina Max può usare fino a 64 GB e 32 vCPU, incluse le configurazioni da 24 GB / 12 vCPU e 32 GB / 16 vCPU; Pro e Team si fermano a 16 GB e 8 vCPU.",
       "limitsPoolFull": "Se una macchina nuova, ripresa, ingrandita o duplicata con fork superasse il pool, cmux rifiuta la richiesta e mostra quanto del pool è in uso. Metti in pausa o elimina una macchina per liberare risorse, oppure passa a Max.",
       "limitsPricing": "Consulta la pagina dei prezzi per i prezzi attuali. Non ci sono misurazioni a consumo né addebiti per eccedenze.",
       "agentUpdatesTitle": "Mantieni aggiornati gli agenti di programmazione",
@@ -3000,7 +3095,7 @@
       "agentUpdatesToggle": "Il foglio New Machine attiva questa impostazione per impostazione predefinita. Per cambiarla su una macchina esistente, fai clic destro sulla macchina e scegli Keep Agents Up to Date, oppure esegui cmux vm agent-updates. cmux vm new mantiene le versioni dell'immagine a meno che tu non passi --agent-updates latest. Disattivando gli aggiornamenti restano le versioni già installate.",
       "agentUpdatesNetwork": "Gli aggiornamenti usano solo github.com, api.github.com, objects.githubusercontent.com e release-assets.githubusercontent.com. cmux consente questi host in ogni modalità di rete, incluse Allowlist e No internet, quindi una policy di rete non blocca mai gli aggiornamenti.",
       "resizeTitle": "Ridimensionare",
-      "resizeDesc": "Puoi ingrandire una macchina senza perdere dati. Fai clic destro sulla macchina e scegli Resize machine, oppure usa cmux vm resize. Il ridimensionamento può solo ingrandire una macchina. Il disco cresce a passi di 4 GB fino a 128 GB con Pro e Team, o 256 GB con Max (Go è limitato a 16 GB). La memoria arriva fino a 16 GB e la CPU fino a 8 vCPU con Pro e Team, o fino a 64 GB e 32 vCPU con Max. Una macchina più grande usa una parte maggiore del tuo pool. Il massimo effettivo dipende dal tuo piano.",
+      "resizeDesc": "Puoi ingrandire una macchina senza perdere dati. Fai clic destro sulla macchina e scegli Resize machine, oppure usa cmux vm resize. Il ridimensionamento può solo ingrandire una macchina. Il disco cresce a passi di 4 GB fino a 128 GB con Pro e Team, o 256 GB con Max (Plus è limitato a 128 GB). La memoria arriva fino a 16 GB e la CPU fino a 8 vCPU con Pro e Team, o fino a 64 GB e 32 vCPU con Max. Una macchina più grande usa una parte maggiore del tuo pool. Il massimo effettivo dipende dal tuo piano.",
       "pauseTitle": "Pausa e ripresa",
       "pauseDesc": "cmux vm pause arresta il calcolo della macchina. Il disco, i workspace e la cronologia dei terminali restano. I processi in esecuzione si arrestano. cmux vm resume riavvia la macchina. Anche aprire una macchina in pausa o eseguirvi un comando la avvia.",
       "pauseIdle": "Le macchine non vanno in pausa da sole quando sono inattive. Una macchina resta in esecuzione finché non la metti in pausa o la elimini.",
@@ -3096,10 +3191,10 @@
       "customDomainDesc": "cmux cloud domains verify stampa i record DNS da aggiungere: un record TXT per la proprietà, i record di instradamento e la delega del certificato. Aggiungili ed esegui di nuovo verify. Dopo la verifica puoi pubblicare sul dominio o su un sottodominio di un livello inferiore."
     },
     "cloudCli": {
-      "title": "Riferimento CLI Cloud",
-      "metaTitle": "Riferimento CLI di cmux Cloud",
-      "metaDescription": "Riferimento per tutti i comandi cmux vm e cmux cloud: ciclo di vita, workspace, file, ambiente, domini e VPN, con esempi di utilizzo.",
-      "intro": "cmux vm e cmux cloud sono lo stesso comando. La CLI comunica con l'app cmux in esecuzione, che conserva il tuo accesso. Aggiungi --json a qualsiasi verbo per un output leggibile dalle macchine. Ogni verbo ha una pagina --help.",
+      "title": "Riferimento della CLI Cloud (NEXT)",
+      "metaTitle": "Riferimento della CLI Cloud (NEXT)",
+      "metaDescription": "Panoramica delle azioni offerte da cmux NEXT Cloud, segreti, comandi di consegna, destinazioni esplicite e limiti attuali delle immagini.",
+      "intro": "Queste sono le azioni Cloud offerte dalla CLI di cmux NEXT. Un comando offerto può comunque non essere disponibile su una determinata immagine della macchina. L’immagine verificata il 2026-10-29 non supporta ancora le schede di chat native degli agenti, l’apertura di schede del browser per i server di sviluppo, l’inoltro locale delle porte, i fork o la pausa automatica per inattività.",
       "exitCodes": "Codici di uscita: 0 in caso di successo, 1 in caso di errore e 2 per un comando sconosciuto. cmux vm run restituisce il codice di uscita remoto.",
       "authTitle": "Accesso",
       "authDesc": "Accedi, controlla il tuo account e scegli un team.",
@@ -3123,7 +3218,19 @@
       "accountsDesc": "Carica account degli agenti per il tuo team e controlla l'instradamento dei modelli.",
       "preflightTitle": "Checklist per gli script",
       "preflightDesc": "Prima che uno script crei o usi macchine, esegui questi controlli di sola lettura. Confermano che hai effettuato l'accesso, mostrano le tue macchine e i limiti del piano e indicano quale macchina usa una directory.",
-      "coderouterLink": "Riferimento completo dei comandi di CodeRouter"
+      "coderouterLink": "Riferimento completo dei comandi di CodeRouter",
+      "nextTitle": "Riferimento della CLI Cloud (NEXT)",
+      "nextIntro": "Queste sono le azioni Cloud offerte dalla CLI di cmux NEXT. Un comando offerto può comunque non essere disponibile su una determinata immagine della macchina. L’immagine verificata il 2026-10-29 non supporta ancora le schede di chat native degli agenti, l’apertura di schede del browser per i server di sviluppo, l’inoltro locale delle porte, i fork o la pausa automatica per inattività.",
+      "nextTargets": "Copia la destinazione {machineTarget} da list-machines e passa esplicitamente --target ai comandi per le macchine, anche se ne hai una sola. Usa --help per la sintassi dei comandi e cmux action describe con l’ID dell’azione per gli argomenti e i campi restituiti.",
+      "nextCatalog": "Azioni offerte",
+      "nextCatalogBody": "Questo elenco viene generato dal catalogo delle azioni NEXT ed esclude le azioni disponibili solo nell’interfaccia grafica. Elenca i nomi dei comandi disponibili, senza garantire che ogni macchina li supporti.",
+      "nextCommand": "Comando",
+      "nextAction": "ID dell’azione",
+      "nextSecrets": "Segreti su questo Mac",
+      "nextSecretsBody": "secret set legge il valore da un prompt con input nascosto o da stdin e lo salva nel Portachiavi di questo Mac. Non inserire mai il valore di un segreto negli argomenti di un comando. set e rm accettano --repo OWNER/NAME; ls elenca i nomi e gli ambiti memorizzati. L’invio richiede una configurazione della macchina completamente applicata che dichiari i nomi dei segreti. L’applicazione di una configurazione e l’invio dei segreti non sono ancora stati verificati dall’inizio alla fine sull’immagine controllata il 2026-10-29.",
+      "nextHandoff": "Passaggio di consegne e spostamento delle chat",
+      "nextHandoffBody": "hand-off-machine restituisce del testo su una macchina; non sposta una chat. move e bring-back spostano le schede di chat tra questo Mac e una macchina Cloud. Richiedono un supporto chat compatibile; non usarli come soluzione alternativa per un’immagine priva di schede di chat degli agenti. Esegui invece l’agente in un terminale remoto.",
+      "nextHelp": "Guida rapida e limitazioni attuali"
     },
     "cloudTroubleshooting": {
       "title": "Sicurezza e risoluzione dei problemi di Cloud",
@@ -3181,7 +3288,26 @@
       "errTransferDisabled": "Il trasferimento di file è disattivato dalla tua organizzazione",
       "fixTransferDisabled": "Un criterio gestito disattiva il trasferimento di file. Rivolgiti al tuo amministratore.",
       "supportTitle": "Ottenere assistenza",
-      "supportDesc": "Se una creazione non riesce, usa Copy Error nella notifica e includi l'errore, insieme al trace ID se presente, quando contatti l'assistenza."
+      "supportDesc": "Se una creazione non riesce, usa Copy Error nella notifica e includi l'errore, insieme al trace ID se presente, quando contatti l'assistenza.",
+      "nextTitle": "Risoluzione dei problemi di Cloud (NEXT)",
+      "nextIntro": "Questi messaggi sono stati verificati il 2026-10-29. Le funzionalità indicate come non ancora disponibili non sono supportate sulle macchine create dall’immagine di quel giorno. Aggiornare solo l’app Mac non aggiorna il software già installato su una macchina Cloud.",
+      "nextSymptom": "Messaggio o sintomo",
+      "nextFix": "Cosa fare",
+      "nextPendingFix": "La creazione continua in background. Controlla list-machines prima di creare un’altra macchina. Un elenco con loaded: false è ancora sconosciuto; non indica un account vuoto.",
+      "nextTargetFix": "Copia target da list-machines e passa --target {machineTarget}, anche se hai una sola macchina.",
+      "nextOpenFix": "open-machine è un’azione disponibile solo nell’interfaccia grafica. Per aprire e mostrare un terminale dalla CLI, usa new-terminal-on-machine con la destinazione della macchina e --focus.",
+      "nextAgentFix": "Le schede di chat native degli agenti non sono ancora disponibili. Apri un terminale sulla macchina ed esegui claude o codex. Scegliere un altro agente non risolve la mancanza del supporto chat.",
+      "nextBrowserFix": "L’apertura di una scheda del browser per un server di sviluppo non è ancora disponibile. machine-link --port restituisce un link, ma l’accesso dal browser tramite quel link non è stato verificato. Un link restituito, da solo, non dimostra che la porta sia raggiungibile.",
+      "nextPortFix": "L’elenco e l’inoltro delle porte locali non sono ancora disponibili tramite questo collegamento alla macchina. machine-link può restituire un link a una porta; non crea un inoltro localhost e la raggiungibilità dal browser non è stata verificata.",
+      "nextForkFix": "I fork non sono ancora disponibili sulle macchine create da questa immagine. Crea una nuova macchina e clona lì il repository; una nuova macchina non copia i file di quella originale.",
+      "nextIdleFix": "La pausa automatica per inattività non è ancora disponibile. Metti in pausa manualmente la macchina quando hai finito e riprendila quando serve. Off è l’unica impostazione accettata per la pausa per inattività.",
+      "nextSecretsFix": "Dichiara i nomi dei segreti in .cmux/machine.toml, applica la configurazione con apply-machine-config e attendi il completamento della preparazione prima di eseguire deliver-secrets. Memorizza i valori con secret set NAME usando il suo prompt o stdin. Questo flusso di invio non è ancora stato verificato dall’inizio alla fine su questa immagine.",
+      "nextGithubFix": "Esegui gh auth login nel terminale della macchina e configura lì la tua identità Git. setup-github richiede un’identità Git sul Mac; durante la verifica ha restituito questo errore senza indicarne il motivo.",
+      "nextExecFix": "exec è pensato per comandi brevi e si interrompe dopo 25 secondi. Usa un terminale sulla macchina per compilazioni, agenti e server che restano in esecuzione a lungo.",
+      "nextSupport": "Raccogli i dati diagnostici",
+      "nextSupportBody": "Esegui diagnostics e includi il messaggio di errore e ciò che stavi cercando di fare quando segnali un problema. Controlla l’output prima di condividerlo pubblicamente; rimuovi i dettagli dell’account, gli indirizzi delle macchine e qualsiasi altra informazione privata.",
+      "legacyTitle": "Versioni precedenti: sicurezza e problemi comuni",
+      "legacyIntro": "Le indicazioni seguenti sono mantenute per le versioni precedenti di cmux. I relativi esempi di cmux vm e cmux auth non sono comandi NEXT. Per le operazioni rifiutate dalle immagini delle macchine NEXT e le soluzioni alternative, consulta la sezione precedente."
     },
     "ui": {
       "onThisPage": "In questa pagina",
@@ -3424,6 +3550,231 @@
     "download": "Scarica NIGHTLY per Mac",
     "warning": "Le build nightly possono contenere bug o funzionalità incomplete. In caso di problemi, segnalali su <githubLink>GitHub</githubLink> o in <discordLink>#nightly-bugs su Discord</discordLink> e torna alla versione stabile."
   },
+  "next": {
+    "pricing": {
+      "comingSoon": "Prossimamente.",
+      "classicLink": "Cerchi i piani di cmux classico? Vedi i <link>prezzi di cmux classic</link>."
+    },
+    "title": "cmux NEXT NIGHTLY",
+    "subtitle": "Build di anteprima della prossima app cmux",
+    "metaTitle": "cmux — il multiplexer open source per gli agenti",
+    "metaDescription": "cmux: Il multiplexer open source per lavorare con gli agenti. Terminali Ghostty, chat con gli agenti e browser Chromium in un'unica app, con Chief che coordina tutto.",
+    "description": "cmux NEXT NIGHTLY è un'anteprima della prossima versione di cmux, compilata automaticamente dal suo ultimo commit. Si installa come cmux NIGHTLY (bundle ID com.cmuxterm.app.nightly), quindi sostituisce cmux NIGHTLY e funziona accanto a cmux. Richiede un Mac con Apple silicon.",
+    "download": "Scarica NEXT NIGHTLY per Mac",
+    "warning": "Le build NEXT NIGHTLY possono contenere bug o funzionalità incomplete. Se qualcosa non funziona, segnalalo su <githubLink>GitHub</githubLink> o in <discordLink>#nightly-bugs su Discord</discordLink> e torna alla versione stabile.",
+    "landing": {
+      "classicCallout": "Versione precedente: <link>cmux classic</link>",
+      "tagline": "Il multiplexer open source per lavorare con gli agenti.",
+      "subtitle": "Terminali Ghostty, chat con gli agenti e browser Chromium in un'unica app, con Chief che coordina tutto. Tab verticali, anelli di notifica quando gli agenti hanno bisogno di attenzione, pannelli divisi e una CLI per la programmabilità.",
+      "heroAlt": "cmux: Colonne di terminale Ghostty in una fascia che scorre in orizzontale, con gruppi di workspace colorati nella barra laterale",
+      "docsLink": "Leggi la documentazione",
+      "showcases": {
+        "split": {
+          "title": "Una finestra. Tutti gli agenti.",
+          "body": "Chiedi, dividi, esegui e naviga senza uscirne.",
+          "label": "cmux: una domanda a una chat di agente, poi un terminale e un browser in split",
+          "points": {
+            "ask": {
+              "title": "Chiedi qualsiasi cosa",
+              "body": "Scrivi in una nuova scheda e un agente se ne occupa."
+            },
+            "split": {
+              "title": "Dividi",
+              "body": "⌘D apre un riquadro a destra, ⇧⌘D sotto."
+            },
+            "terminal": {
+              "title": "Qualsiasi CLI",
+              "body": "Codex, Claude Code o altro, in un terminale Ghostty."
+            },
+            "models": {
+              "title": "Scegli il modello",
+              "body": "Opus, Gemini o GPT, per ogni chat."
+            },
+            "extensions": {
+              "title": "Le tue estensioni",
+              "body": "Vere schede Chromium con le tue estensioni di Chrome."
+            },
+            "keepGoing": {
+              "title": "Vai avanti",
+              "body": "L'agente continua a rispondere mentre navighi."
+            }
+          }
+        },
+        "chief": {
+          "title": "Delega a Chief",
+          "body": "Di' a Chief cosa vuoi fare. Ricorda come lavori, avvia agenti nei loro workspace e ti risponde con i link.",
+          "label": "cmux: Chief che avvia agenti e riferisce sui workspace",
+          "points": {
+            "status": {
+              "title": "Stato su richiesta",
+              "body": ": chiedi cosa ti aspetta e ricevi PR, controlli e prossimi passi"
+            },
+            "images": {
+              "title": "Screenshot",
+              "body": ": incollane uno e Chief lo passa all'agente che avvia"
+            },
+            "harness": {
+              "title": "Il tuo harness",
+              "body": ": esegui Chief su Claude Code o Codex, con il tuo modello e il tuo effort"
+            },
+            "memory": {
+              "title": "Memoria",
+              "body": ": ricorda ciò che gli dici da una chat all'altra, in semplici file che puoi leggere e modificare"
+            }
+          }
+        },
+        "use": {
+          "title": "Agenti che usano il tuo computer e il tuo browser",
+          "body": "Menziona @Computer Use o @Browser Use in qualsiasi chat. L'agente apre le tue app e naviga nei siti in un pannello browser, in background, senza prenderti il cursore.",
+          "browserLabel": "cmux: un agente apre cmux.com in uno split del browser e trova la documentazione",
+          "computerLabel": "cmux: Computer Use apre la Calcolatrice e somma 9 + 10 in background",
+          "points": {
+            "chromium": {
+              "title": "Vero Chromium",
+              "body": ": le stesse schede, gli stessi accessi ed estensioni che usi tu"
+            },
+            "badge": {
+              "title": "Sempre visibile",
+              "body": ": un badge sulla pagina mostra quale agente la sta guidando"
+            },
+            "background": {
+              "title": "In background",
+              "body": ": non ti prende mai mouse, tastiera o focus"
+            },
+            "apps": {
+              "title": "Qualsiasi app",
+              "body": ": qui la Calcolatrice, oppure Xcode, Figma e Impostazioni di Sistema"
+            },
+            "sidebar": {
+              "title": "Avanzamento nella barra laterale",
+              "body": ": un indicatore mentre lavora, un anello quando ha finito"
+            }
+          }
+        },
+        "sessions": {
+          "title": "Chat che parlano tra loro",
+          "body": "Menziona una chat in un'altra e l'agente la legge, così il lavoro passa tra gli agenti senza copia e incolla.",
+          "label": "cmux: due chat di agenti affiancate, una legge l'altra e risponde",
+          "points": {
+            "models": {
+              "title": "Qualsiasi modello per chat",
+              "body": ": Claude in una, Gemini nell'altra, affiancate"
+            },
+            "linked": {
+              "title": "Chat collegate",
+              "body": ": menziona una chat per nome per portarne dentro il contesto"
+            },
+            "running": {
+              "title": "Sempre attivo",
+              "body": ": chat e terminali sopravvivono a chiusure, aggiornamenti e crash"
+            }
+          }
+        }
+      },
+      "faqTitle": "Domande frequenti",
+      "faqMore": "Altre domande",
+      "communityMore": "Altro dalla community",
+      "faq": {
+        "whatIs": {
+          "q": "Che cos'è cmux?",
+          "a": "Il multiplexer open source per lavorare con gli agenti, e la prossima versione di cmux. Un'unica app nativa per Mac, scritta in Swift su un core in Rust, riunisce i tuoi agenti, terminali Ghostty e schede del browser Chromium, su questo Mac, sulle tue macchine o su cmux Cloud, coordinati da Chief."
+        },
+        "os": {
+          "q": "cmux è un sistema operativo?",
+          "a": "No. cmux è un'app che usi sul tuo Mac accanto al tuo editor e a tutto il resto. Riunisce ciò che usi già, i tuoi agenti, terminali, schede del browser e macchine, in un'unica finestra, e li mantiene in esecuzione in background quando chiudi la finestra."
+        },
+        "ghostty": {
+          "q": "Che rapporto c'è tra cmux e Ghostty?",
+          "a": "cmux non è un fork di Ghostty. Disegna ogni terminale con <ghosttyLink>libghostty</ghosttyLink>, la libreria dentro Ghostty, così come le app usano WebKit per le viste web. Legge la tua configurazione di Ghostty (<code>~/.config/ghostty/config</code>), quindi temi, font, colori, cursore e scorciatoie restano gli stessi."
+        },
+        "browser": {
+          "q": "Il browser è un vero Chrome?",
+          "a": "Le schede del browser usano Chromium, il motore open source su cui è costruito Chrome, dentro cmux. Puoi installare estensioni dal Chrome Web Store: password manager, ad blocker e strumenti per sviluppatori funzionano, mentre alcune estensioni che richiedono funzioni di Chrome non ancora presenti in cmux non funzionano. Funzionano anche DevTools, i profili e l'importazione dei cookie da Chrome. Qualsiasi scheda o sito può usare WebKit al suo posto, e alcuni siti di streaming lo fanno di default."
+        },
+        "layout": {
+          "q": "Come si combinano spazi di lavoro, schede, colonne, schermate e spazi?",
+          "a": "Uno spazio contiene finestre e spazi di lavoro. Gli spazi di lavoro si impilano lungo la barra laterale. Uno spazio di lavoro ha una o più schermate. Una schermata è una striscia di colonne che scorre di lato, una colonna è una pila di righe che scorre in basso, e una riga contiene riquadri affiancati o impilati. Ogni riquadro ha la sua fila di schede. I gruppi raccolgono spazi di lavoro, schermate o schede sotto un nome e un colore. Vedi <layoutLink>Layout</layoutLink>."
+        },
+        "platform": {
+          "q": "Su cosa funziona?",
+          "a": "Su un Mac con Apple silicon e macOS 14 Sonoma o successivo. Può anche eseguire spazi di lavoro sulle tue macchine Mac e Linux via SSH, e su macchine cmux Cloud. Un'app per iPhone è in beta."
+        },
+        "agents": {
+          "q": "Con quali agenti di codice funziona?",
+          "a": "Con tutti. Qualsiasi agente che gira in un terminale funziona in un terminale cmux: Claude Code, Codex, Gemini CLI, OpenCode, Amp, Aider e gli altri. Gli agenti che parlano l'Agent Client Protocol, come Claude Code, Codex, OpenCode e Pi, possono anche girare come schede di chat che mostrano le chiamate agli strumenti e i diff."
+        },
+        "orchestration": {
+          "q": "Cos'è Chief?",
+          "a": "Chief, l'assistente nella schermata Home, avvia agenti nei loro spazi di lavoro, li tiene d'occhio e ti avvisa quando uno ha bisogno di te. Un subagente ha il suo spazio di lavoro e la sua chat, quindi puoi aprirlo, leggerlo e fermarlo come qualsiasi altro. <code>cmux agent launch-claude-teams</code> e <code>launch-codex-teams</code> eseguono i compagni di squadra come riquadri."
+        },
+        "notifications": {
+          "q": "Come funzionano le notifiche?",
+          "a": "Quando un terminale o un agente richiede attenzione, il suo riquadro riceve un anello di notifica, e la sua scheda, la sua riga nello spazio di lavoro, la barra delle schermate e il badge nel Dock lo mostrano come non letto. Partono dai codici di notifica standard del terminale (OSC 9, 99 e 777), dagli hook degli agenti o da <code>cmux notify</code>. Un clic o un tasto premuto nel riquadro lo cancella, ⇧⌘U salta all'ultimo, e scegli tu quando gli anelli spariscono e se mostrare i banner di macOS. Vedi <notificationsLink>Anelli di notifica</notificationsLink>."
+        },
+        "scriptable": {
+          "q": "cmux è programmabile?",
+          "a": "Sì. Circa 900 comandi coprono ogni azione dell'app, e quasi tutti sono anche strumenti MCP: crea spazi di lavoro e colonne, dividi riquadri, invia input, leggi lo schermo di un terminale, cattura screenshot e controlla le schede del browser. Esegui <code>cmux --help</code> in un terminale cmux, o consulta il <cliLink>riferimento CLI e MCP</cliLink>."
+        },
+        "remote": {
+          "q": "Posso usarlo con macchine remote?",
+          "a": "Sì. Aggiungi un Mac mini, un computer Linux o un server via SSH o Tailscale, e i suoi spazi di lavoro compaiono nella barra laterale sotto il suo nome. Lì gli agenti continuano a girare quando il portatile va in stop, e le schede del browser in uno spazio di lavoro remoto possono aprire le porte localhost di quella macchina. Le macchine cmux Cloud funzionano allo stesso modo."
+        },
+        "sessions": {
+          "q": "Cosa succede quando l'app si chiude o si aggiorna?",
+          "a": "I tuoi terminali e agenti continuano a girare. Vivono in processi in background, non nella finestra dell'app, quindi una chiusura, un aggiornamento o un crash non li interrompe, e la nuova build li riprende con il loro scrollback. Esci e termina sessioni li ferma quando vuoi."
+        },
+        "shortcuts": {
+          "q": "Posso cambiare le scorciatoie da tastiera?",
+          "a": "Sì. Qualsiasi azione può avere una scorciatoia. Cambiale nelle Impostazioni, o sotto <code>shortcuts.bindings</code> in <code>~/.config/cmux/cmux-next.json</code>. ⌘J e poi ? cerca tra tutte le scorciatoie, e quelle della tua configurazione di Ghostty valgono ancora. Vedi le <shortcutsLink>scorciatoie predefinite</shortcutsLink>."
+        },
+        "customize": {
+          "q": "Posso personalizzare cmux?",
+          "a": "Sì. Le Impostazioni (⌘,) hanno tutte le opzioni, e ognuna è anche una chiave in <code>~/.config/cmux/cmux-next.json</code>. Ogni spazio può avere il suo tema e le sue impostazioni del terminale, la barra laterale accetta sezioni tue, e <code>cmux customize</code> ti permette di chiedere una modifica a parole, vederla in anteprima dal vivo e poi applicarla o scartarla."
+        },
+        "tmux": {
+          "q": "Com'è rispetto a tmux?",
+          "a": "tmux fa multiplexing dei terminali; cmux fa multiplexing del lavoro con gli agenti: terminali, chat degli agenti, schede del browser e macchine, con sopra un'app nativa per Mac. La stessa sessione si vede nell'app, in un'interfaccia da terminale (esegui <code>cmux</code>) e dalle tue altre macchine. Mantiene abbreviazioni in stile tmux come <code>splitw</code> e <code>send-keys</code> (<code>cmux help shorthands</code>). Molti usano ancora tmux dentro i terminali cmux, e funziona come sempre."
+        },
+        "skills": {
+          "q": "cmux ha skill per gli agenti?",
+          "a": "Sì. <code>cmux skill show</code> stampa la guida della CLI per gli agenti, generata dalla CLI stessa, e gli agenti avviati in cmux hanno gli strumenti cmux di default. Altre skill sono nella raccolta aperta <skillsLink>cmux-skills</skillsLink>."
+        },
+        "free": {
+          "q": "cmux è gratuito?",
+          "a": "Sì. L'app, la CLI, i terminali, le schede del browser, le macchine remote e Home sono gratuiti, e gli agenti che usano il tuo accesso a Claude Code o Codex o la tua chiave API non costano nulla in più. I crediti cmux pagano solo ciò che cmux esegue per te: i modelli tramite cmux e il tempo delle macchine Cloud. Il codice sorgente è su <githubLink>GitHub</githubLink>."
+        },
+        "ios": {
+          "q": "Esiste un'app per iPhone?",
+          "a": "Sì, in beta: rispondi alla richiesta di permesso di un agente dal telefono. L'accesso anticipato è incluso in <proLink>cmux Pro</proLink>."
+        },
+        "support": {
+          "q": "Come posso sostenere cmux?",
+          "a": "cmux è gratuito e open source, e lo sarà sempre. Per sostenerlo e avere accesso anticipato alle novità, tra cui le macchine Cloud e l'app per iPhone, passa a <proLink>cmux Pro</proLink>."
+        },
+        "feature": {
+          "q": "Ho trovato un bug o ho un'idea",
+          "a": "Faccelo sapere. Apri una <issuesLink>issue</issuesLink> o una <prLink>pull request</prLink> su GitHub, scrivi in <discordLink>#nightly-bugs su Discord</discordLink>, o <mailLink>mandaci un'email</mailLink>."
+        }
+      },
+      "ctaTitle": "I tuoi agenti meritano una casa migliore."
+    },
+    "tryInCmux": {
+      "title": "Provalo davvero in cmux",
+      "download": "Scarica per Mac",
+      "notNow": "Non ora",
+      "chief": "Questa finestra è un'anteprima. In cmux, Chief risponde e avvia gli agenti per te.",
+      "agent": "Questa finestra è un'anteprima. In cmux, un agente prende in carico la richiesta e inizia a lavorare.",
+      "unknownTitle": "Apri {url} in cmux",
+      "unknownDetail": "Questa anteprima ha solo alcune pagine. In cmux ogni scheda è un vero Chromium, con i tuoi accessi e le tue estensioni.",
+      "trail": {
+        "browserUse": "Gli agenti navigano pagine come questa con Browser Use in cmux.",
+        "bookmarks": "Preferiti, cronologia e accessi ti seguono in cmux.",
+        "extensions": "Le tue estensioni di Chrome funzionano nelle schede del browser di cmux.",
+        "profiles": "Ogni profilo del browser mantiene i propri accessi in cmux.",
+        "menu": "Il menu completo di Chromium è in cmux."
+      }
+    }
+  },
   "languageSwitcher": {
     "label": "Lingua"
   },
@@ -3437,6 +3788,7 @@
     "unsupportedParams": "Questo collegamento include parametri non supportati che cmux rifiuterà: {params}",
     "conflictingParams": "Questo collegamento include parametri che non possono essere utilizzati insieme: {params}",
     "invalidParams": "Questo collegamento include valori di parametri non validi: {params}",
+    "ignoredParams": "cmux ignora i parametri che non utilizza: {params}. La sessione si apre comunque.",
     "fixParams": "Correggi i parametri URL, quindi ricarica questa pagina.",
     "examplePrefix": "Vedi un",
     "exampleLink": "collegamento di esempio",
@@ -3460,6 +3812,16 @@
       "title": "Apri le regole in cmux",
       "intro": "Questa pagina apre le regole nell'area di lavoro cmux corrente.",
       "fallback": "cmux mostra prima le regole e chiede prima di incollarle nell'area di lavoro corrente. Se cmux non si apre, installa cmux e fai nuovamente clic su Apri in cmux."
+    },
+    "agent": {
+      "metaTitle": "Apri sessione agente in cmux",
+      "metaDescription": "Apri dal web un deeplink cmux a una sessione agente, con installazione alternativa se cmux non è disponibile.",
+      "title": "Apri sessione agente",
+      "intro": "Questo link apre la sessione dell'agente in cmux se questo Mac può già raggiungerla. Il link di per sé non concede alcun accesso.",
+      "fallback": "Se cmux non si apre, installa cmux e fai di nuovo clic su Apri in cmux. cmux apre la sessione solo se questo Mac può già raggiungerla.",
+      "nameLabel": "Nome: {value}",
+      "hostLabel": "Host: {value}",
+      "harnessLabel": "Harness: {value}"
     }
   },
   "download": {
@@ -3470,7 +3832,10 @@
     "subtext": "Fai clic <link>qui</link> se il download non è partito."
   },
   "testimonialSubtitles": {
-    "steipete": "Creatore di OpenClaw. Fondatore di PSPDFKit."
+    "steipete": "Creatore di OpenClaw. Fondatore di PSPDFKit.",
+    "mitchellh": "Creatore di Ghostty e fondatore di HashiCorp",
+    "schrockn": "Creatore di Dagster. Co-creatore di GraphQL.",
+    "egrefen": "Direttore della ricerca presso Google DeepMind"
   },
   "brandAssets": {
     "metaTitle": "Asset del brand",
@@ -5280,7 +5645,18 @@
     "billingUnavailable": "La fatturazione non è disponibile al momento. Riprova più tardi.",
     "signedOutNotice": "Non hai effettuato l'accesso. Accedi per vedere il piano attuale o ripristinare un acquisto esistente.",
     "signedOutSignIn": "Accedi",
-    "manageInAppStore": "Gestisci nell’App Store"
+    "manageInAppStore": "Gestisci nell’App Store",
+    "go": {
+      "name": "Plus",
+      "cta": "Scegli Plus",
+      "featuresLead": "Include:",
+      "features": [
+        "1 VM salvata in totale, anche se in pausa",
+        "2–8 vCPU · 4–16 GiB RAM · 16–128 GiB disk",
+        "Supporto della comunità",
+        "Nessun limite mensile di ore"
+      ]
+    }
   },
   "platforms": {
     "macos": "macOS",
@@ -5308,6 +5684,17 @@
     "successBody": "Ti invieremo un'email quando la versione {platform} sarà pronta.",
     "successBodyAny": "Ti invieremo un'email quando cmux sarà pronto per la tua piattaforma.",
     "done": "Fatto"
+  },
+  "ios": {
+    "ctaAppStore": "Scarica su App Store",
+    "chiefAlt": "Chat con Chief sui progetti del Mac",
+    "workspacesAlt": "Elenco delle aree di lavoro del Mac in cmux su iPhone",
+    "galleryTitle": "Uno sguardo a cmux per iPhone",
+    "terminalLabel": "{name} nel terminale",
+    "chatLabel": "Chat con {name}",
+    "browserLabel": "Browser",
+    "tabsLabel": "Panoramica delle schede",
+    "galleryItemAlt": "{name} in cmux su iPhone"
   },
   "browserDownloads": {
     "eyebrow": "Browser cmux",
@@ -5498,6 +5885,8 @@
     "errorInvalidCode": "Il codice non è valido. Controlla l'email e riprova.",
     "errorInvalidTotp": "Il codice a due fattori non è valido.",
     "errorSignUpNotAllowed": "Al momento non è possibile creare nuovi account.",
+    "errorEmailUnverified": "Questa email ha già un account, ma l'indirizzo non è ancora verificato. Accedi con il metodo che hai usato per registrarti, poi verifica la tua email per usare i codici di accesso.",
+    "useEmailPasswordInstead": "Accedi con email e password",
     "errorPasskey": "L'accesso con passkey non è stato completato. Riprova o usa un altro metodo.",
     "errorGeneric": "Si è verificato un errore. Riprova."
   },

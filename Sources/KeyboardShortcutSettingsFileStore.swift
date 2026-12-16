@@ -8,8 +8,8 @@ nonisolated private let cmuxSettingsFileStoreLogger = Logger(subsystem: "com.cmu
 
 final class CmuxSettingsFileStore {
     static let currentSchemaVersion = 1
-    static let schemaURLString = "https://raw.githubusercontent.com/xxshubhamxx/cmux-panecho/panecho-v0.65.2.1/web/data/cmux.schema.json"
-    private static let legacySchemaURLString = "https://raw.githubusercontent.com/xxshubhamxx/cmux-panecho/panecho-v0.65.2.1/web/data/cmux-settings.schema.json"
+    static let schemaURLString = "https://raw.githubusercontent.com/xxshubhamxx/cmux-panecho/panecho-v0.65.2.3/web/data/cmux.schema.json"
+    private static let legacySchemaURLString = "https://raw.githubusercontent.com/xxshubhamxx/cmux-panecho/panecho-v0.65.2.3/web/data/cmux-settings.schema.json"
     private static let releaseBundleIdentifier = "com.cmuxterm.app"
     private static let backupsDefaultsKey = "cmux.settingsFile.backups.v1"
     private static let importedManagedDefaultsDefaultsKey = "cmux.settingsFile.importedManagedDefaults.v1"
@@ -489,10 +489,10 @@ final class CmuxSettingsFileStore {
             parseMarkdownSection(markdownSection, sourcePath: sourcePath, snapshot: &snapshot)
         }
         if let fileEditorSection = root["fileEditor"] as? [String: Any] { parseFileEditorSection(fileEditorSection, sourcePath: sourcePath, snapshot: &snapshot) }
-        if let fileExplorerSection = root["fileExplorer"] as? [String: Any] {
-            parseFileExplorerSection(fileExplorerSection, sourcePath: sourcePath, snapshot: &snapshot)
-        }
+        if let section = root["fileExplorer"] as? [String: Any] { parseFileExplorerSection(section, sourcePath: sourcePath, snapshot: &snapshot) }
+        parseCanvasSection(in: root, sourcePath: sourcePath, snapshot: &snapshot)
         if let section = root["agentMessages"] as? [String: Any] { parseAgentMessagesSection(section, sourcePath: sourcePath, snapshot: &snapshot) }
+        if let section = root["chief"] as? [String: Any] { parseChiefSection(section, sourcePath: sourcePath, snapshot: &snapshot) }
         if let workspaceGroupsSection = root["workspaceGroups"] as? [String: Any] {
             parseWorkspaceGroupsSection(workspaceGroupsSection, sourcePath: sourcePath, snapshot: &snapshot)
         }
@@ -798,6 +798,14 @@ final class CmuxSettingsFileStore {
                 logInvalid("workspaceColors.brightenInDarkMode", sourcePath: sourcePath)
             }
         }
+        if section.keys.contains("unselectedFillOpacity") {
+            if let value = jsonDouble(section["unselectedFillOpacity"]), value.isFinite {
+                snapshot.managedUserDefaults[SettingCatalog().workspaceColors.unselectedFillOpacity.userDefaultsKey] =
+                    .double(min(max(value, 0), 1))
+            } else {
+                logInvalid("workspaceColors.unselectedFillOpacity", sourcePath: sourcePath)
+            }
+        }
         if section.keys.contains("notificationBadgeColor") {
             guard let value = parseNullableHex(
                 section["notificationBadgeColor"],
@@ -945,19 +953,15 @@ final class CmuxSettingsFileStore {
                 logInvalid("automation.kiroNotificationLevel", sourcePath: sourcePath)
             }
         }
-        if let value = jsonInt(section["portBase"]) {
-            guard value > 0 else {
-                logInvalid("automation.portBase", sourcePath: sourcePath)
-                return
+        let ports = [("portBase", AutomationSettings.portBaseKey), ("portRange", AutomationSettings.portRangeKey)]
+        for (name, defaultsKey) in ports where section.keys.contains(name) {
+            // Report a value that is not a positive integer and keep reading:
+            // one bad port setting must not drop the other.
+            guard let value = jsonInt(section[name]), value > 0 else {
+                logInvalid("automation.\(name)", sourcePath: sourcePath)
+                continue
             }
-            snapshot.managedUserDefaults[AutomationSettings.portBaseKey] = .int(value)
-        }
-        if let value = jsonInt(section["portRange"]) {
-            guard value > 0 else {
-                logInvalid("automation.portRange", sourcePath: sourcePath)
-                return
-            }
-            snapshot.managedUserDefaults[AutomationSettings.portRangeKey] = .int(value)
+            snapshot.managedUserDefaults[defaultsKey] = .int(value)
         }
     }
 
@@ -1174,6 +1178,8 @@ final class CmuxSettingsFileStore {
             guard let value = UInt16(exactly: rawKeyCode) else { return nil }
             keyCode = value
         } else {
+            // A present key code `jsonInt` refused (a fraction, outside Int, not a number) is corrupt too.
+            guard dict["keyCode"] == nil || dict["keyCode"] is NSNull else { return nil }
             keyCode = nil
         }
         return ShortcutStroke(
@@ -1897,9 +1903,9 @@ final class CmuxSettingsFileStore {
     func jsonInt(_ rawValue: Any?) -> Int? {
         guard let number = rawValue as? NSNumber else { return nil }
         guard CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
-        let doubleValue = number.doubleValue
-        guard doubleValue.rounded() == doubleValue else { return nil }
-        return number.intValue
+        // Not `intValue`: it truncates, so 1e19 reads as Int.max and 2^64 + 9000
+        // as 9000. A fraction or a number outside Int is not an integer setting.
+        return Int(exactly: number)
     }
 
     func jsonDouble(_ rawValue: Any?) -> Double? {

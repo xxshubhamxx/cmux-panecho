@@ -5,16 +5,22 @@ import { useTranslations } from "next-intl";
 import { Link, usePathname } from "../../../i18n/navigation";
 import {
   BROWSER_NIGHTLY_PAGE,
-  DOWNLOAD_CONFIRMATION_HREF,
-  DOWNLOAD_CONFIRMATION_PATH,
   DOWNLOAD_PLATFORMS,
-  DOWNLOAD_URL,
+  downloadConfirmationHref,
+  isDownloadConfirmationPath,
+  MAC_ARCH_LABELS,
+  MAC_DOWNLOAD_ARCHES,
+  macDownloadUrl,
   PLATFORM_DOWNLOADS,
   WAITLIST_PLATFORMS,
+  type MacDownloadArch,
+  type MacDownloadEdition,
   type WaitlistPlatform,
 } from "../../lib/download";
 import { ctaButtonStyle } from "./cta-styles";
 import { PlatformIcon } from "./platform-icons";
+import type { SiteEdition } from "./site-hrefs";
+import { useDetectedMacArch } from "./use-detected-mac-arch";
 import { WaitlistDialog } from "./waitlist-dialog";
 
 // Per-size pill padding in px. downloadRight = gap LEFT of the divider,
@@ -31,10 +37,13 @@ export function DownloadButton({
   size = "default",
   location = "hero",
   className,
+  edition,
 }: {
   size?: "default" | "sm";
   location?: string;
   className?: string;
+  /** On an edition landing page, link to that edition's GitHub release. */
+  edition?: SiteEdition;
 }) {
   void location;
   const t = useTranslations("common");
@@ -42,6 +51,7 @@ export function DownloadButton({
   const tb = useTranslations("browserDownloads");
   const tf = useTranslations("footer");
   const tw = useTranslations("waitlist");
+  const tn = useTranslations("next");
   const pathname = usePathname();
   const isSmall = size === "sm";
   const [waitlistPlatform, setWaitlistPlatform] =
@@ -101,6 +111,20 @@ export function DownloadButton({
       {icon}
       {t("downloadForMac")}
     </Link>
+  );
+}
+
+/** cmux NEXT's own app icon, at the menu's 16 px glyph size. */
+function NextIcon() {
+  return (
+    <img
+      src="/next/icon-96.webp"
+      alt=""
+      width={16}
+      height={16}
+      className="rounded-[4px]"
+      aria-hidden="true"
+    />
   );
 }
 
