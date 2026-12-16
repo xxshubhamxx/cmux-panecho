@@ -77,6 +77,30 @@ SYNCED_PRODUCERS = {
         '.github/scripts/public_release_prepare.py': '538457772b9af411ff7a55e35d59d23a22497bf1',
         '.github/scripts/public_release_tag.py': 'b88d6a1ebb3c149f936b71802fab204e908b442a',
     },
+    '0bc4a0264aefeccd45316daa8f15f71404afd848': {  # feat-cmux-next 1dea3ad4c1dd: perf(nightly): restore web bundles from files.cmux.com R2 and variant DMGs from CDN feed before Azur
+        '.github/workflows/release.yml': '0bc4a0264aefeccd45316daa8f15f71404afd848',
+        'scripts/cmux-next/appcast-require-arm64.py': 'b6bf0af078175b9f1e257ce20780935b4a4e7ebd',
+        '.github/scripts/public_release_prepare.py': '538457772b9af411ff7a55e35d59d23a22497bf1',
+        '.github/scripts/public_release_tag.py': 'b88d6a1ebb3c149f936b71802fab204e908b442a',
+    },
+    'd8d668b346d1f3e9006d3da0694f1d2f71b96858': {  # feat-cmux-next 31964c107710: fix(release): propagate manifest-universal.json from TUI preflight to build-sign-notarize (#85784)
+        '.github/workflows/release.yml': 'd8d668b346d1f3e9006d3da0694f1d2f71b96858',
+        'scripts/cmux-next/appcast-require-arm64.py': 'b6bf0af078175b9f1e257ce20780935b4a4e7ebd',
+        '.github/scripts/public_release_prepare.py': '538457772b9af411ff7a55e35d59d23a22497bf1',
+        '.github/scripts/public_release_tag.py': 'b88d6a1ebb3c149f936b71802fab204e908b442a',
+    },
+    'fb96dc64abee7a1d08b6601c8c88b504f6e9ce25': {  # feat-cmux-next ef7679d44890: ci(release): route release Linux control-plane jobs onto deploy pool on attempt 1 (#85811)
+        '.github/workflows/release.yml': 'fb96dc64abee7a1d08b6601c8c88b504f6e9ce25',
+        'scripts/cmux-next/appcast-require-arm64.py': 'b6bf0af078175b9f1e257ce20780935b4a4e7ebd',
+        '.github/scripts/public_release_prepare.py': '538457772b9af411ff7a55e35d59d23a22497bf1',
+        '.github/scripts/public_release_tag.py': 'b88d6a1ebb3c149f936b71802fab204e908b442a',
+    },
+    '13683780ef08a5ef31401c602c97c69723236c03': {  # feat-cmux-next 08ca583d8150: Verify each reused cmux-tui slice against its producer before the release build (#85820)
+        '.github/workflows/release.yml': '13683780ef08a5ef31401c602c97c69723236c03',
+        'scripts/cmux-next/appcast-require-arm64.py': 'b6bf0af078175b9f1e257ce20780935b4a4e7ebd',
+        '.github/scripts/public_release_prepare.py': '538457772b9af411ff7a55e35d59d23a22497bf1',
+        '.github/scripts/public_release_tag.py': 'b88d6a1ebb3c149f936b71802fab204e908b442a',
+    },
 }
 # sync-reviewed-release-producers:end
 REVIEWED_PRODUCERS = {
